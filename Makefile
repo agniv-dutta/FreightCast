@@ -2,33 +2,35 @@
 
 setup:
 	python -m venv .venv
-	. .venv/bin/activate && pip install --upgrade pip && pip install -r requirements.txt && pip install -e .
+	.venv\\Scripts\\python -m pip install --upgrade pip
+	.venv\\Scripts\\pip install -r requirements.txt
+	.venv\\Scripts\\pip install -e .
 
 test:
-	pytest -q
+	.venv\\Scripts\\python -m pytest -q
 
 lint:
-	ruff check src tests || true
+	.venv\\Scripts\\python -m ruff check src tests || true
 
 eda:
-	python -m freight_rate.io
+	.venv\\Scripts\\python -m freight_rate.io
 
 train:
-	python -m freight_rate.train --config final
+	.venv\\Scripts\\python -m freight_rate.cv_train
 
 predict:
-	python -m freight_rate.predict --split validation
+	.venv\\Scripts\\python -c "from freight_rate.cv_train import run_cv_and_train_final; run_cv_and_train_final()"
 
 december:
-	python -m freight_rate.december
+	.venv\\Scripts\\python -m freight_rate.december
 
 score:
-	python score.py --predictions outputs/validation_predictions.csv --december-predictions outputs/december_chart_inputs_completed.csv --output-dir outputs/scorer_results
+	.venv\\Scripts\\python score.py --predictions outputs/validation_predictions.csv --december-predictions outputs/december_chart_inputs_completed.csv --output-dir outputs/scorer_results
 
 report:
-	python -m freight_rate.report
+	.venv\\Scripts\\python -m freight_rate.make_report_docx
 
 all: lint test eda train predict december score report
 
-fast: lint test
-	echo "fast placeholder"
+fast:
+	.venv\\Scripts\\python -m pytest -q
