@@ -1,6 +1,11 @@
 # Error Analysis
 
-## OOF (LogHGB) summary (from temporal CV)
+## Plots (saved)
+- `reports/figures/oof_residuals_vs_pred.png`
+- `reports/figures/oof_abs_error_by_equipment.png`
+- `reports/figures/oof_abs_error_by_fold.png`
+
+## OOF summary (pred_loghgb) from temporal CV
 - rows: 33560
 - MAE: 135.22
 - RMSE: 636.88
@@ -13,7 +18,7 @@
 | F3 | 139.1102616350554 | 626.7112089091529 |
 | F4 | 143.19809232927417 | 644.6921000726227 |
 
-### By equipment (OOF)
+### By equipment
 | equipment | mae | count |
 | --- | --- | --- |
 | Dry Van | 125.16961935237218 | 18996.0 |
