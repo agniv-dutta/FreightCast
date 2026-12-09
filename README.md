@@ -1,33 +1,39 @@
 # freight-rate-ml
 
 ## Overview
-Reproducible freight rate prediction pipeline (scaffold). See `docs/FREIGHT_RATE_IDE_PROMPTS.md` for the full prompt playbook.
+Reproducible freight rate prediction pipeline (baseline + sklearn HGB path) with temporal validation, cleaning, feature engineering, and scoring.
 
 ## Setup
 - Python 3.10+
-- Create venv and install:
-  - `python -m venv .venv`
-  - `. .venv/Scripts/activate` (Windows PowerShell) or activate accordingly
-  - `pip install -r requirements.txt`
-  - `pip install -e .`
+- `python -m venv .venv`
+- Windows: `.venv\Scripts\activate`
+- `pip install -r requirements.txt`
+- `pip install -e .`
 
 ## Data placement
-Put raw files in `data/raw/` (accepted names include `train_test.csv` or `train-test.csv`, `validation.csv`, `december-chart-inputs.csv`).
+Place raw files in `data/raw/`:
+- `train_test.csv` (or `train-test.csv`)
+- `validation.csv`
+- `december_chart_inputs.csv` (or `december-chart-inputs.csv`)
+- `validation-predictions-template.csv` (for order checks)
 
-## Run (make all)
-- `make all` (or run steps individually)
+## Run
+- Train + CV + final artifacts + validation preds: `python -m freight_rate.cv_train`
+- December completion: `python -m freight_rate.december`
+- Score: `python score.py --predictions outputs/validation_predictions.csv --december-predictions outputs/december_chart_inputs_completed.csv --output-dir outputs/scorer_results`
+- Reports: `python -m freight_rate.make_report_docx` and `python -m freight_rate.make_report_pdf`
 
-## Repo layout
-See repository tree in project root.
+## Key outputs
+- `outputs/validation_predictions.csv`
+- `outputs/december_chart_inputs_completed.csv`
+- `outputs/scorer_results/candidate_december.png`
+- `reports/final_report.docx`, `reports/final_report.pdf`, `reports/model_comparison.md`, `reports/baseline_results.md`
 
 ## Validation strategy
-To be documented after EDA and modeling.
-
-## Results
-To be filled after runs.
+Forward-chaining temporal CV (see `reports/split_design.md`). Cold-start cities in validation require geometry-first features and fallbacks.
 
 ## Reproducibility
-- Seed set in `src/freight_rate/config.py` (`SEED=42`).
+Seed fixed in `src/freight_rate/config.py` (`SEED=42`). Artifacts saved under `artifacts/`.
 
 ## Limitations
-- Scaffold stage only.
+Short history, extrapolation to December, unseen cities, and current model is a baseline sklearn HGB path (see `reports/final_report.md`).

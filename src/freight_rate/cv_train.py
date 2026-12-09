@@ -15,11 +15,12 @@ from .models_sklearn import LogHGB, LogRidge
 from .validation import evaluate, temporal_folds
 
 
-def run_cv_and_train_final() -> Dict:
+def run_cv_and_train_final(save_oof: bool = True) -> Dict:
     df = load_train()
     folds = temporal_folds(df, date_col=config.DATE_COL, gap_days=7)
 
     cv_rows: List[Dict] = []
+    oof_frames: List[pd.DataFrame] = []
     for fold in folds:
         tr = df.iloc[fold.train_idx].copy()
         va = df.iloc[fold.valid_idx].copy()
@@ -47,11 +48,25 @@ def run_cv_and_train_final() -> Dict:
         eh = evaluate(yva, p_hgb)
         cv_rows.append({"fold": fold.name, "model": "LogHGB", **eh})
 
+        if save_oof:
+            oof = vac[[config.ID_COL, config.DATE_COL, "equipment", "distance"]].copy()
+            oof["y_true"] = yva
+            oof["pred_loghgb"] = p_hgb
+            oof["pred_logridge"] = p_ridge
+            oof["fold"] = fold.name
+            oof_frames.append(oof)
+
     cv_df = pd.DataFrame(cv_rows)
     lines = ["# Model Comparison (temporal CV)", "", "| " + " | ".join(cv_df.columns) + " |", "| " + " | ".join(["---"] * len(cv_df.columns)) + " |"]
     for _, r in cv_df.iterrows():
         lines.append("| " + " | ".join([str(v) for v in r.values]) + " |")
     (config.PATHS.reports_dir / "model_comparison.md").write_text("\n".join(lines), encoding="utf-8")
+
+    if save_oof and oof_frames:
+        oof_all = pd.concat(oof_frames, ignore_index=True)
+        oof_path = config.PATHS.outputs_dir / "oof_predictions.csv"
+        oof_path.parent.mkdir(parents=True, exist_ok=True)
+        oof_all.to_csv(oof_path, index=False)
 
     # Final fit on all train
     cleaner = Cleaner().fit(df)
@@ -92,4 +107,4 @@ def run_cv_and_train_final() -> Dict:
     (config.PATHS.outputs_dir / "validation_predictions.csv").parent.mkdir(parents=True, exist_ok=True)
     sub.to_csv(config.PATHS.outputs_dir / "validation_predictions.csv", index=False)
 
-    return {"cv_rows": len(cv_rows), "n_val": len(sub)}
+    return {"cv_rows": len(cv_rows), "n_val": len(sub), "oof_saved": save_oof}
