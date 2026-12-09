@@ -48,11 +48,17 @@ def run_cv_and_train_final(save_oof: bool = True) -> Dict:
         eh = evaluate(yva, p_hgb)
         cv_rows.append({"fold": fold.name, "model": "LogHGB", **eh})
 
+        # simple blend
+        p_blend = 0.5 * p_ridge + 0.5 * p_hgb
+        eb = evaluate(yva, p_blend)
+        cv_rows.append({"fold": fold.name, "model": "Blend_0.5_0.5", **eb})
+
         if save_oof:
             oof = vac[[config.ID_COL, config.DATE_COL, "equipment", "distance"]].copy()
             oof["y_true"] = yva
             oof["pred_loghgb"] = p_hgb
             oof["pred_logridge"] = p_ridge
+            oof["pred_blend"] = p_blend
             oof["fold"] = fold.name
             oof_frames.append(oof)
 
@@ -77,24 +83,29 @@ def run_cv_and_train_final(save_oof: bool = True) -> Dict:
     X_all2 = X_all[feat_cols].fillna(0.0).values
     y_all = dfc[config.TARGET_COL].astype(float).values
 
-    final_model = LogHGB(max_depth=6, learning_rate=0.08, max_iter=300).fit(X_all2, y_all)
+    final_ridge = LogRidge(alpha=1.0).fit(X_all2, y_all)
+    final_hgb = LogHGB(max_depth=6, learning_rate=0.08, max_iter=300).fit(X_all2, y_all)
 
     artifacts = {
         "cleaner": cleaner,
         "feature_builder": fb,
-        "model": final_model,
+        "model_ridge": final_ridge,
+        "model_hgb": final_hgb,
+        "model": final_hgb,  # backward compat
         "feat_cols": feat_cols,
-        "kind": "LogHGB_sklearn",
+        "kind": "blend_logridge_loghgb_0.5_0.5",
     }
     out_dir = config.PATHS.root / "artifacts"
     out_dir.mkdir(exist_ok=True)
     joblib.dump(artifacts, out_dir / "model_artifacts.joblib")
 
-    # Predict validation
+    # Predict validation (blend)
     val = load_validation()
     valc = cleaner.transform(val)
     Xv = fb.transform(valc)[feat_cols].fillna(0.0).values
-    preds = final_model.predict(Xv)
+    pred_r = final_ridge.predict(Xv)
+    pred_h = final_hgb.predict(Xv)
+    preds = 0.5 * pred_r + 0.5 * pred_h
 
     sub = pd.DataFrame({"load_id": val["load_id"].astype(str), "predicted_rate": preds})
     try:

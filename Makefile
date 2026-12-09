@@ -29,8 +29,9 @@ score:
 
 report:
 	.venv\\Scripts\\python -m freight_rate.make_report_docx
+	.venv\\Scripts\\python -m freight_rate.make_report_pdf
 
-all: lint test eda train predict december score report
+all: lint test eda train december score report
 
 fast:
 	.venv\\Scripts\\python -m pytest -q

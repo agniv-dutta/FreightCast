@@ -41,7 +41,16 @@ def build_docx(out_path: Path | None = None) -> Path:
     doc.add_heading("5. Model comparison (temporal CV)", level=1)
     doc.add_paragraph(_read_text(config.PATHS.reports_dir / "model_comparison.md"))
 
-    doc.add_heading("6. December chart", level=1)
+    doc.add_heading("6. Error analysis (plots)", level=1)
+    doc.add_paragraph(_read_text(config.PATHS.reports_dir / "error_analysis.md"))
+    figs_dir = config.PATHS.reports_dir / "figures"
+    for name in ["oof_residuals_vs_pred.png", "oof_abs_error_by_equipment.png", "oof_abs_error_by_fold.png"]:
+        p = figs_dir / name
+        if p.exists():
+            doc.add_heading(name, level=2)
+            doc.add_picture(str(p), width=Inches(6.0))
+
+    doc.add_heading("7. December chart", level=1)
     doc.add_paragraph(
         "The following chart was produced by score.py using outputs/december_chart_inputs_completed.csv:"
     )
@@ -51,7 +60,7 @@ def build_docx(out_path: Path | None = None) -> Path:
     else:
         doc.add_paragraph(f"(missing chart: {chart})")
 
-    doc.add_heading("7. Limitations and next steps", level=1)
+    doc.add_heading("8. Limitations and next steps", level=1)
     doc.add_paragraph(_read_text(config.PATHS.reports_dir / "final_report.md"))
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
