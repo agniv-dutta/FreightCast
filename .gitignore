@@ -1,0 +1,22 @@
+# data
+data/raw/*.csv
+data/processed/
+*.csv
+
+# artifacts
+*.pkl
+__pycache__/
+.venv/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# large/binary junk
+*.pdf
+teamtailor-na-maroon.s3.us-west-2.amazonaws.com_uploads_b96bc963308c7c30ca548c9455e9fd5e3190e321_requirements.txt_X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=ASIAXTIY6NMFOVWSBF6T2Fus-west-22Faws4_request&X-Amz-Date=20261209T105.pdf
+
+# keep scorer outputs dir contents policy
+outputs/*
+!outputs/scorer_results/
+outputs/scorer_results/*
+!outputs/scorer_results/.gitkeep
