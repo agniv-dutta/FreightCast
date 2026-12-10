@@ -1,11 +1,20 @@
 {
-  "note": "Stacker/meta-learner not implemented; current approach uses OOF weight search + bias in cv_train.py.",
-  "implemented_parts": [
-    "OOF blend weight search",
-    "bias correction"
+  "base_columns": [
+    "pred_logridge",
+    "pred_loghgb"
   ],
-  "missing": [
-    "nested temporal CV stacker",
-    "meta features from multiple base models"
-  ]
+  "meta_model": "Ridge(alpha=1.0)",
+  "metrics_fit_on_all_oof": {
+    "mae": 121.23603126217456,
+    "rmse": 627.5161420171503,
+    "mape": 5.38580798448979,
+    "r2": 0.8300198398894403
+  },
+  "metrics_foldwise_meta_oof": {
+    "mae": 123.82091893758967,
+    "rmse": 628.4079003221958,
+    "mape": 5.465596377259282,
+    "r2": 0.829536381649053
+  },
+  "note": "Fold-wise meta uses other folds to train meta and predicts held-out fold (nested-by-fold on OOF)."
 }

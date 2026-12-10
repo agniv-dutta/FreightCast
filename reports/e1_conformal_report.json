@@ -1,0 +1,9 @@
+{
+  "alpha": 0.1,
+  "q_lo_log_resid": -0.025778876801665795,
+  "q_hi_log_resid": 0.08750082053956312,
+  "pred_col": "pred_loghgb",
+  "calib_rows": 9523,
+  "coverage_calib": 0.8998214848262103,
+  "note": "Intervals are log-space conformal-style quantiles from OOF calibration (not guaranteed coverage on validation)."
+}
