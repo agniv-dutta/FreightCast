@@ -1,0 +1,11 @@
+{
+  "note": "Stacker/meta-learner not implemented; current approach uses OOF weight search + bias in cv_train.py.",
+  "implemented_parts": [
+    "OOF blend weight search",
+    "bias correction"
+  ],
+  "missing": [
+    "nested temporal CV stacker",
+    "meta features from multiple base models"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "train_rows": 48000,
+  "val_rows": 12000,
+  "distance_mean_train": 1135.8566541666667,
+  "distance_mean_val": 1141.7730999999999,
+  "equipment_train_counts": {
+    "Dry Van": 27202,
+    "Reefer": 12045,
+    "Flatbed": 8753
+  },
+  "equipment_val_counts": {
+    "Dry Van": 6780,
+    "Reefer": 3051,
+    "Flatbed": 2169
+  },
+  "note": "Simple drift snapshot (means/counts). Extend with PSI/KS as needed."
+}

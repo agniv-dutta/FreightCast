@@ -1,0 +1,5 @@
+{
+  "mlflow": "optional",
+  "status": "scaffold",
+  "instructions": "Install mlflow and call mlflow.start_run() around cv_train to log params/metrics/artifacts. This file is a placeholder note."
+}

@@ -1,0 +1,4 @@
+{
+  "note": "Simple monthly market_index stats (no Kalman); placeholder for regime experiments.",
+  "n_months": 10
+}

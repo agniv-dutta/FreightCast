@@ -1,0 +1,5 @@
+{
+  "max_date": "2025-10-31",
+  "mean_w_decay_60": 0.27563548344820127,
+  "note": "Decay weights computed (demo); not wired into training in this scaffold."
+}
