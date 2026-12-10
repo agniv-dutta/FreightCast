@@ -74,6 +74,33 @@ def make_figures() -> list[str]:
     plt.close(fig)
     saved.append(str(p))
 
+    # 5) equipment counts (train)
+    fig, ax = plt.subplots(figsize=(5, 3))
+    tr["equipment"].value_counts().plot(kind="bar", ax=ax, color="#54a24b")
+    ax.set_title("Train equipment counts")
+    ax.set_ylabel("count")
+    p = figs_dir / "eda_equipment_counts.png"
+    fig.tight_layout()
+    fig.savefig(p, dpi=150)
+    plt.close(fig)
+    saved.append(str(p))
+
+    # 6) train vs val rows by month (combined view)
+    va2 = va.copy()
+    va2["month"] = pd.to_datetime(va2["date"]).dt.to_period("M").astype(str)
+    trm = tr2.groupby("month").size().rename("train")
+    vam = va2.groupby("month").size().rename("validation")
+    both = pd.concat([trm, vam], axis=1).fillna(0).astype(int)
+    fig, ax = plt.subplots(figsize=(8, 3))
+    both.plot(kind="bar", ax=ax)
+    ax.set_title("Rows by month (train vs validation)")
+    ax.set_ylabel("rows")
+    p = figs_dir / "eda_rows_by_month_train_val.png"
+    fig.tight_layout()
+    fig.savefig(p, dpi=150)
+    plt.close(fig)
+    saved.append(str(p))
+
     return saved
 
 
