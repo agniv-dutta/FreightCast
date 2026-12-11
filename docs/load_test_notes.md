@@ -1,9 +1,20 @@
-# Load test notes (scaffold)
+# Load test notes
 
-Quick manual test (after starting service):
+## Start API (example)
+```bash
+uvicorn service.app:app --host 0.0.0.0 --port 8000
+```
 
+## Health check
 ```bash
 curl -s http://localhost:8000/health
 ```
 
-Example predict payload should include required raw fields used by `Cleaner`/`FeatureBuilder` (see `src/freight_rate/cleaning.py`, `features.py`). For a proper load test, use `hey`/`locust` with a small batch of realistic rows.
+## Example predict (minimal fields)
+```bash
+curl -s -X POST http://localhost:8000/predict -H "Content-Type: application/json" -d "{\"rows\":[{\"pickup_lat\":34.05,\"pickup_lon\":-118.25,\"delivery_lat\":36.17,\"delivery_lon\":-115.14,\"distance\":270,\"equipment\":\"Dry Van\",\"weight\":30000,\"date\":\"2025-12-01\",\"market_index\":1.0,\"quote_signal\":1.0}]}"
+```
+
+## Load testing (manual)
+- Use `hey` or `locust` against `/predict` with small realistic batches.
+- Record p50/p95 latency, error rate, and payload size notes here after running locally.
