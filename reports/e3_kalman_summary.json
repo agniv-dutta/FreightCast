@@ -1,0 +1,7 @@
+{
+  "method": "EMA proxy for Kalman-like smoothing (alpha=0.4), documented as scaffold+ experiment",
+  "n_months": 10,
+  "first": 0.9266961122490783,
+  "last_raw": 0.9575017418416129,
+  "last_smoothed": 0.9998538314465727
+}
