@@ -18,7 +18,7 @@ Place raw files in `data/raw/` (gitignored):
 - `validation-predictions-template.csv` (optional order check)
 
 ## Run (key commands)
-- Train + CV + final artifacts + validation preds: `python -m freight_rate.cv_train`
+- Train + CV + final artifacts + validation preds: `python -m freight_rate.cv_train` (uses Optuna tuning for HGB/LGB on fold 1 when `optuna` is installed; set trials via code/API if desired)
 - December completion: `python -m freight_rate.december`
 - Score (contract check + chart): `python score.py --predictions outputs/validation_predictions.csv --december-predictions outputs/december_chart_inputs_completed.csv --output-dir outputs/scorer_results`
 - OOF error plots: `python -m freight_rate.plot_error_analysis` (writes `reports/figures/oof_*.png`)
@@ -33,7 +33,7 @@ Place raw files in `data/raw/` (gitignored):
 - `outputs/december_chart_inputs_completed.csv`
 - `outputs/oof_predictions.csv`
 - `outputs/scorer_results/candidate_december.png`
-- `artifacts/model_artifacts.joblib`
+- `artifacts/model_artifacts.joblib`, `artifacts/tuned_params.json` (Optuna summary when used)
 - Reports: `reports/final_report.md/.docx/.pdf`, `reports/model_comparison.md`, `reports/error_analysis.md`, `reports/prompt10_summary.md`, `reports/eda_findings.md`
 
 ## Validation strategy

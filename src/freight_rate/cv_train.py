@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Dict, List
 
 import joblib
@@ -20,22 +21,32 @@ try:
 except Exception:
     HAS_LGB = False
 
+try:
+    import optuna
+
+    HAS_OPTUNA = True
+except Exception:
+    HAS_OPTUNA = False
+
 
 class LogLGB:
-    def __init__(self):
+    def __init__(self, params: dict | None = None):
         self.model = None
+        self.params = params or {}
 
     def fit(self, X, y):
         y_log = np.log1p(np.clip(np.asarray(y, dtype=float), 0, None))
-        self.model = lgb.LGBMRegressor(
-            n_estimators=300,
-            learning_rate=0.05,
-            num_leaves=31,
-            subsample=0.8,
-            colsample_bytree=0.8,
-            random_state=42,
-            verbosity=-1,
-        )
+        base = {
+            "n_estimators": 300,
+            "learning_rate": 0.05,
+            "num_leaves": 31,
+            "subsample": 0.8,
+            "colsample_bytree": 0.8,
+            "random_state": 42,
+            "verbosity": -1,
+        }
+        base.update(self.params)
+        self.model = lgb.LGBMRegressor(**base)
         self.model.fit(X, y_log)
         return self
 
@@ -44,13 +55,73 @@ class LogLGB:
         return np.clip(pred, 1.0, None)
 
 
-def _fit_hgb_ensemble(X, y, seeds=(42, 43, 44)):
+def _tune_hgb_optuna(Xtr, ytr, Xva, yva, n_trials: int = 10) -> dict:
+    if not HAS_OPTUNA:
+        return {"max_depth": 6, "learning_rate": 0.08, "max_iter": 250}
+    from sklearn.ensemble import HistGradientBoostingRegressor
+
+    ytr_log = np.log1p(np.clip(np.asarray(ytr, dtype=float), 0, None))
+
+    def objective(trial):
+        depth = trial.suggest_int("max_depth", 3, 10)
+        lr = trial.suggest_float("learning_rate", 0.02, 0.15, log=True)
+        mi = trial.suggest_int("max_iter", 120, 350)
+        est = HistGradientBoostingRegressor(max_depth=depth, learning_rate=lr, max_iter=mi, random_state=42)
+        est.fit(Xtr, ytr_log)
+        pred = np.clip(np.expm1(est.predict(Xva)), 0.01, None)
+        mae = float(np.mean(np.abs(yva - pred)))
+        return mae
+
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    study = optuna.create_study(direction="minimize", sampler=optuna.samplers.TPESampler(seed=42))
+    study.optimize(objective, n_trials=n_trials, show_progress_bar=False)
+    best = study.best_params.copy()
+    best["max_iter"] = int(best.get("max_iter", 250))
+    best["max_depth"] = int(best.get("max_depth", 6))
+    best["learning_rate"] = float(best.get("learning_rate", 0.08))
+    best["random_state"] = 42
+    return best
+
+
+def _tune_lgb_optuna(Xtr, ytr, Xva, yva, n_trials: int = 10) -> dict:
+    if not HAS_OPTUNA or not HAS_LGB:
+        return {"n_estimators": 300, "learning_rate": 0.05, "num_leaves": 31, "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42, "verbosity": -1}
+    ytr_log = np.log1p(np.clip(np.asarray(ytr, dtype=float), 0, None))
+
+    def objective(trial):
+        params = {
+            "n_estimators": trial.suggest_int("n_estimators", 150, 500),
+            "learning_rate": trial.suggest_float("learning_rate", 0.01, 0.2, log=True),
+            "num_leaves": trial.suggest_int("num_leaves", 15, 127),
+            "subsample": trial.suggest_float("subsample", 0.6, 1.0),
+            "colsample_bytree": trial.suggest_float("colsample_bytree", 0.6, 1.0),
+            "random_state": 42,
+            "verbosity": -1,
+        }
+        est = lgb.LGBMRegressor(**params)
+        est.fit(Xtr, ytr_log)
+        pred = np.clip(np.expm1(est.predict(Xva)), 0.01, None)
+        mae = float(np.mean(np.abs(yva - pred)))
+        return mae
+
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    study = optuna.create_study(direction="minimize", sampler=optuna.samplers.TPESampler(seed=42))
+    study.optimize(objective, n_trials=n_trials, show_progress_bar=False)
+    best = study.best_params.copy()
+    best["random_state"] = 42
+    best["verbosity"] = -1
+    return best
+
+
+def _fit_hgb_ensemble(X, y, seeds=(42, 43, 44), hgb_params: dict | None = None):
     models = []
     for s in seeds:
         from sklearn.ensemble import HistGradientBoostingRegressor
 
         y_log = np.log1p(np.clip(np.asarray(y, dtype=float), 0, None))
-        est = HistGradientBoostingRegressor(max_depth=6, learning_rate=0.08, max_iter=250, random_state=s)
+        p = dict(hgb_params or {"max_depth": 6, "learning_rate": 0.08, "max_iter": 250})
+        p["random_state"] = s
+        est = HistGradientBoostingRegressor(**p)
         est.fit(X, y_log)
         m = LogHGB()
         m.model = est
@@ -63,13 +134,15 @@ def _pred_ensemble(models, X):
     return np.mean(np.vstack(preds), axis=0)
 
 
-def run_cv_and_train_final(save_oof: bool = True) -> Dict:
+def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8) -> Dict:
     df = load_train()
     folds = temporal_folds(df, date_col=config.DATE_COL, gap_days=7)
 
     cv_rows: List[Dict] = []
     oof_frames: List[pd.DataFrame] = []
     oof_ridge_all, oof_hgb_all, oof_ens_all, oof_lgb_all, oof_y_all = [], [], [], [], []
+    tuned_hgb_params = {"max_depth": 6, "learning_rate": 0.08, "max_iter": 250, "random_state": 42}
+    tuned_lgb_params = {"n_estimators": 300, "learning_rate": 0.05, "num_leaves": 31, "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42, "verbosity": -1}
 
     for fold in folds:
         tr = df.iloc[fold.train_idx].copy()
@@ -93,23 +166,28 @@ def run_cv_and_train_final(save_oof: bool = True) -> Dict:
         cv_rows.append({"fold": fold.name, "model": "LogRidge", **evaluate(yva, p_ridge)})
         oof_ridge_all.append(p_ridge)
 
-        m_hgb = LogHGB(max_depth=6, learning_rate=0.08, max_iter=250).fit(Xtr2, ytr)
+        # Optuna tune on first fold only (to save time), reuse params
+        if fold.name == folds[0].name and HAS_OPTUNA:
+            tuned_hgb_params = _tune_hgb_optuna(Xtr2, ytr, Xva2, yva, n_trials=optuna_trials)
+        m_hgb = LogHGB(max_depth=int(tuned_hgb_params.get("max_depth", 6)), learning_rate=float(tuned_hgb_params.get("learning_rate", 0.08)), max_iter=int(tuned_hgb_params.get("max_iter", 250))).fit(Xtr2, ytr)
         p_hgb = m_hgb.predict(Xva2)
-        cv_rows.append({"fold": fold.name, "model": "LogHGB", **evaluate(yva, p_hgb)})
+        cv_rows.append({"fold": fold.name, "model": "LogHGB(tuned)", **evaluate(yva, p_hgb)})
         oof_hgb_all.append(p_hgb)
 
-        ens_models = _fit_hgb_ensemble(Xtr2, ytr, seeds=(42, 43, 44))
+        ens_models = _fit_hgb_ensemble(Xtr2, ytr, seeds=(42, 43, 44), hgb_params={k: v for k, v in tuned_hgb_params.items() if k != "random_state"})
         p_ens = _pred_ensemble(ens_models, Xva2)
-        cv_rows.append({"fold": fold.name, "model": "HGB_ensem3", **evaluate(yva, p_ens)})
+        cv_rows.append({"fold": fold.name, "model": "HGB_ensem3(tuned)", **evaluate(yva, p_ens)})
         oof_ens_all.append(p_ens)
 
         if HAS_LGB:
             try:
-                m_lgb = LogLGB().fit(Xtr2, ytr)
+                if fold.name == folds[0].name and HAS_OPTUNA:
+                    tuned_lgb_params = _tune_lgb_optuna(Xtr2, ytr, Xva2, yva, n_trials=optuna_trials)
+                m_lgb = LogLGB(params={k: v for k, v in tuned_lgb_params.items()}).fit(Xtr2, ytr)
                 p_lgb = m_lgb.predict(Xva2)
-                cv_rows.append({"fold": fold.name, "model": "LogLGB", **evaluate(yva, p_lgb)})
+                cv_rows.append({"fold": fold.name, "model": "LogLGB(tuned)", **evaluate(yva, p_lgb)})
                 oof_lgb_all.append(p_lgb)
-            except Exception as e:
+            except Exception:
                 oof_lgb_all.append(np.full_like(yva, np.nan, dtype=float))
         else:
             oof_lgb_all.append(np.full_like(yva, np.nan, dtype=float))
@@ -130,11 +208,9 @@ def run_cv_and_train_final(save_oof: bool = True) -> Dict:
     oof_r = np.concatenate(oof_ridge_all)
     oof_e = np.concatenate(oof_ens_all)
     oof_y = np.concatenate(oof_y_all)
-    # candidates: blend ridge+ens
     best_name = "ridge_ens"
     best_w = 0.3
     best_mae = float("inf")
-    # search ridge + ens
     for w in np.linspace(0.0, 1.0, 21):
         pred = w * oof_r + (1.0 - w) * oof_e
         mae = float(np.mean(np.abs(oof_y - pred)))
@@ -144,7 +220,6 @@ def run_cv_and_train_final(save_oof: bool = True) -> Dict:
             best_name = "ridge_ens"
     oof_blend_best = best_w * oof_r + (1.0 - best_w) * oof_e
 
-    # if LGB available, also try ridge+lgb
     if HAS_LGB and any(not np.all(np.isnan(a)) for a in oof_lgb_all):
         oof_l = np.concatenate([a if not np.all(np.isnan(a)) else oof_e for a in oof_lgb_all])
         for w in np.linspace(0.0, 1.0, 21):
@@ -155,7 +230,6 @@ def run_cv_and_train_final(save_oof: bool = True) -> Dict:
                 best_w = float(w)
                 best_name = "ridge_lgb"
                 oof_blend_best = pred
-        # also try lgb+ens
         for w in np.linspace(0.0, 1.0, 21):
             pred = w * oof_l + (1.0 - w) * oof_e
             mae = float(np.mean(np.abs(oof_y - pred)))
@@ -176,10 +250,21 @@ def run_cv_and_train_final(save_oof: bool = True) -> Dict:
     })
 
     cv_df = pd.DataFrame(cv_rows)
-    lines = ["# Model Comparison (temporal CV + OOF blend search)", "", f"Best OOF: {best_name}, w={best_w:.2f}, bias={bias:.2f}, HAS_LGB={HAS_LGB}", "", "| " + " | ".join(cv_df.columns) + " |", "| " + " | ".join(["---"] * len(cv_df.columns)) + " |"]
+    lines = [
+        "# Model Comparison (temporal CV + Optuna-tuned HGB/LGB + OOF blend search)",
+        "",
+        f"Best OOF: {best_name}, w={best_w:.2f}, bias={bias:.2f}, HAS_LGB={HAS_LGB}, HAS_OPTUNA={HAS_OPTUNA}, optuna_trials={optuna_trials}",
+        f"Tuned HGB params (from fold1 search): {tuned_hgb_params}",
+        f"Tuned LGB params (from fold1 search): {tuned_lgb_params}",
+        "",
+        "| " + " | ".join(cv_df.columns) + " |",
+        "| " + " | ".join(["---"] * len(cv_df.columns)) + " |",
+    ]
     for _, r in cv_df.iterrows():
         lines.append("| " + " | ".join([str(v) for v in r.values]) + " |")
     (config.PATHS.reports_dir / "model_comparison.md").write_text("\n".join(lines), encoding="utf-8")
+    (config.PATHS.artifacts_dir if hasattr(config.PATHS, "artifacts_dir") else (config.PATHS.root / "artifacts")).mkdir(parents=True, exist_ok=True)
+    (config.PATHS.root / "artifacts" / "tuned_params.json").write_text(json.dumps({"hgb": tuned_hgb_params, "lgb": tuned_lgb_params, "optuna_trials": optuna_trials}, indent=2), encoding="utf-8")
 
     if save_oof and oof_frames:
         oof_all = pd.concat(oof_frames, ignore_index=True)
@@ -206,18 +291,11 @@ def run_cv_and_train_final(save_oof: bool = True) -> Dict:
     y_all = dfc[config.TARGET_COL].astype(float).values
 
     final_ridge = LogRidge(alpha=1.0).fit(X_all2, y_all)
-    from sklearn.ensemble import HistGradientBoostingRegressor
-    final_ens = []
-    for s in (42, 43, 44):
-        y_log = np.log1p(np.clip(np.asarray(y_all, dtype=float), 0, None))
-        est = HistGradientBoostingRegressor(max_depth=6, learning_rate=0.08, max_iter=300, random_state=s)
-        est.fit(X_all2, y_log)
-        m = LogHGB(); m.model = est
-        final_ens.append(m)
+    final_ens = _fit_hgb_ensemble(X_all2, y_all, seeds=(42, 43, 44), hgb_params={k: v for k, v in tuned_hgb_params.items() if k != "random_state"})
     final_lgb = None
     if HAS_LGB:
         try:
-            final_lgb = LogLGB().fit(X_all2, y_all)
+            final_lgb = LogLGB(params={k: v for k, v in tuned_lgb_params.items()}).fit(X_all2, y_all)
         except Exception:
             final_lgb = None
 
@@ -229,17 +307,19 @@ def run_cv_and_train_final(save_oof: bool = True) -> Dict:
         "model_lgb": final_lgb,
         "model": final_ens[0],
         "feat_cols": feat_cols,
-        "kind": f"blend_{best_name}_w{best_w:.2f}_bias{bias:.2f}",
+        "kind": f"blend_{best_name}_w{best_w:.2f}_bias{bias:.2f}_optuna{optuna_trials}",
         "best_name": best_name,
         "best_w": best_w,
         "bias_correction": bias,
         "has_lgb": HAS_LGB,
+        "has_optuna": HAS_OPTUNA,
+        "tuned_hgb_params": tuned_hgb_params,
+        "tuned_lgb_params": tuned_lgb_params,
     }
     out_dir = config.PATHS.root / "artifacts"
     out_dir.mkdir(exist_ok=True)
     joblib.dump(artifacts, out_dir / "model_artifacts.joblib")
 
-    # Predict validation
     val = load_validation()
     valc = cleaner.transform(val)
     Xv = fb.transform(valc)[feat_cols].fillna(0.0).values
@@ -266,4 +346,4 @@ def run_cv_and_train_final(save_oof: bool = True) -> Dict:
     (config.PATHS.outputs_dir / "validation_predictions.csv").parent.mkdir(parents=True, exist_ok=True)
     sub.to_csv(config.PATHS.outputs_dir / "validation_predictions.csv", index=False)
 
-    return {"cv_rows": len(cv_rows), "n_val": len(sub), "oof_saved": save_oof, "best_name": best_name, "best_w": best_w, "bias": bias}
+    return {"cv_rows": len(cv_rows), "n_val": len(sub), "oof_saved": save_oof, "best_name": best_name, "best_w": best_w, "bias": bias, "has_optuna": HAS_OPTUNA}
