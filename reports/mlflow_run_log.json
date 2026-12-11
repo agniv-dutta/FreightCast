@@ -1,0 +1,9 @@
+{
+  "params": {
+    "model": "example"
+  },
+  "metrics": {
+    "mae": 0.0
+  },
+  "note": "Local MLflow-like JSON log (no server)."
+}
