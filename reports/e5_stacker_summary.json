@@ -1,20 +1,22 @@
 {
   "base_columns": [
     "pred_logridge",
-    "pred_loghgb"
+    "pred_loghgb",
+    "pred_loglgb",
+    "pred_hgb_ensem3"
   ],
   "meta_model": "Ridge(alpha=1.0)",
   "metrics_fit_on_all_oof": {
-    "mae": 121.23603126217456,
-    "rmse": 627.5161420171503,
-    "mape": 5.38580798448979,
-    "r2": 0.8300198398894403
+    "mae": 121.4116085788401,
+    "rmse": 627.5612899580694,
+    "mape": 5.405160717683123,
+    "r2": 0.8299953798643278
   },
   "metrics_foldwise_meta_oof": {
-    "mae": 123.82091893758967,
-    "rmse": 628.4079003221958,
-    "mape": 5.465596377259282,
-    "r2": 0.829536381649053
+    "mae": 124.14863171495604,
+    "rmse": 628.5401014201,
+    "mape": 5.493463668051887,
+    "r2": 0.8294646516535076
   },
   "note": "Fold-wise meta uses other folds to train meta and predicts held-out fold (nested-by-fold on OOF)."
 }
