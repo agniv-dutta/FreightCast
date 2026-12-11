@@ -1,0 +1,20 @@
+{
+  "half_life_days": 60,
+  "note": "Quick HGB (log-target) CV with/without sample_weight=w_decay; not the full production ensemble.",
+  "mean_metrics": [
+    {
+      "weighted": false,
+      "mae": 132.83163254918082,
+      "rmse": 626.5315151921811,
+      "mape": 5.7200394767669795,
+      "r2": 0.8292194082012848
+    },
+    {
+      "weighted": true,
+      "mae": 131.86346003095053,
+      "rmse": 626.3957229307159,
+      "mape": 5.6841464086882505,
+      "r2": 0.829324576244663
+    }
+  ]
+}
