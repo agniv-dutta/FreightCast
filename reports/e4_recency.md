@@ -1,5 +1,5 @@
-# E4: Recency weighting (scaffold)
+# E4: Recency weighting (extended scaffold)
 
-Computed half-life 60-day decay weights as a demo; not integrated into CV training yet.
+Computed half-life 30/60/90 decay weights (demo). Not integrated into CV/training yet.
 
-Artifact: `reports/e4_recency_summary.json`.
+Artifacts: `reports/e4_recency_summary.json`, `reports/e4_recency_sample_weights.csv`.

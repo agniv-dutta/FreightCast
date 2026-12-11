@@ -1,0 +1,4 @@
+{
+  "n_rows": 4,
+  "primary_used": "log1p(posted_rate) + L2 models + OOF blend/bias (+ optional residual)"
+}

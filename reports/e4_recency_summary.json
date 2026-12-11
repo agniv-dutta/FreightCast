@@ -1,5 +1,8 @@
 {
   "max_date": "2025-10-31",
+  "mean_w_decay_30": 0.14435394711441196,
   "mean_w_decay_60": 0.27563548344820127,
-  "note": "Decay weights computed (demo); not wired into training in this scaffold."
+  "mean_w_decay_90": 0.38535406505033704,
+  "median_days_old": 153.0,
+  "note": "Multiple half-life decay weights computed (demo); not wired into training in this scaffold."
 }
