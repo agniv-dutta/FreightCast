@@ -1,0 +1,18 @@
+{
+  "hgb": {
+    "max_depth": 4,
+    "learning_rate": 0.03603084612270474,
+    "max_iter": 204,
+    "random_state": 42
+  },
+  "lgb": {
+    "n_estimators": 292,
+    "learning_rate": 0.03174125997192269,
+    "num_leaves": 16,
+    "subsample": 0.9743381569737802,
+    "colsample_bytree": 0.7899891442789866,
+    "random_state": 42,
+    "verbosity": -1
+  },
+  "optuna_trials": 25
+}
