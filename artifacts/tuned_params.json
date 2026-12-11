@@ -1,18 +1,18 @@
 {
   "hgb": {
-    "max_depth": 4,
-    "learning_rate": 0.03603084612270474,
-    "max_iter": 204,
+    "max_depth": 5,
+    "learning_rate": 0.1358198535217987,
+    "max_iter": 289,
     "random_state": 42
   },
   "lgb": {
-    "n_estimators": 292,
-    "learning_rate": 0.03174125997192269,
-    "num_leaves": 16,
-    "subsample": 0.9743381569737802,
-    "colsample_bytree": 0.7899891442789866,
+    "n_estimators": 281,
+    "learning_rate": 0.17254716573280354,
+    "num_leaves": 97,
+    "subsample": 0.8394633936788146,
+    "colsample_bytree": 0.6624074561769746,
     "random_state": 42,
     "verbosity": -1
   },
-  "optuna_trials": 25
+  "optuna_trials": 2
 }

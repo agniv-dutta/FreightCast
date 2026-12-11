@@ -141,6 +141,7 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8) -> Dic
     cv_rows: List[Dict] = []
     oof_frames: List[pd.DataFrame] = []
     oof_ridge_all, oof_hgb_all, oof_ens_all, oof_lgb_all, oof_y_all = [], [], [], [], []
+    oof_feat_rows: list[dict] = []
     tuned_hgb_params = {"max_depth": 6, "learning_rate": 0.08, "max_iter": 250, "random_state": 42}
     tuned_lgb_params = {"n_estimators": 300, "learning_rate": 0.05, "num_leaves": 31, "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42, "verbosity": -1}
 
@@ -240,9 +241,47 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8) -> Dic
                 oof_blend_best = pred
 
     bias = float(np.mean(oof_y - oof_blend_best))
+    # Residual stage (optional): predict residual = y - oof_blend_best using simple features from OOF frames
+    residual_model = None
+    use_residual = False
+    if save_oof and oof_frames:
+        try:
+            from sklearn.ensemble import HistGradientBoostingRegressor
+            oof_all_tmp = pd.concat(oof_frames, ignore_index=True)
+            # reconstruct base blend per row
+            if best_name == "ridge_ens":
+                base_oof = best_w * oof_all_tmp["pred_logridge"].values + (1.0 - best_w) * oof_all_tmp["pred_hgb_ensem3"].values
+            elif best_name == "ridge_lgb" and "pred_loglgb" in oof_all_tmp.columns:
+                base_oof = best_w * oof_all_tmp["pred_logridge"].values + (1.0 - best_w) * oof_all_tmp["pred_loglgb"].values
+            elif best_name == "lgb_ens" and "pred_loglgb" in oof_all_tmp.columns:
+                base_oof = best_w * oof_all_tmp["pred_loglgb"].values + (1.0 - best_w) * oof_all_tmp["pred_hgb_ensem3"].values
+            else:
+                base_oof = oof_all_tmp.get("pred_hgb_ensem3", oof_all_tmp["pred_logridge"]).values
+            resid = oof_all_tmp["y_true"].values.astype(float) - base_oof.astype(float)
+            Xr = pd.DataFrame({
+                "base": base_oof,
+                "dist": oof_all_tmp["distance"].fillna(0.0).astype(float).values,
+            })
+            if "equipment" in oof_all_tmp.columns:
+                for eq in ["Dry Van", "Reefer", "Flatbed"]:
+                    Xr[f"eq_{eq}"] = (oof_all_tmp["equipment"].astype(str) == eq).astype(float).values
+            rm = HistGradientBoostingRegressor(max_depth=3, learning_rate=0.1, max_iter=80, random_state=42)
+            rm.fit(Xr.values, resid)
+            resid_pred = rm.predict(Xr.values)
+            pred2 = base_oof + resid_pred
+            mae2 = float(np.mean(np.abs(oof_all_tmp["y_true"].values.astype(float) - pred2)))
+            if mae2 + 1e-6 < best_mae:  # small improvement threshold
+                residual_model = rm
+                use_residual = True
+                best_mae = mae2
+                oof_blend_best = pred2
+        except Exception:
+            residual_model = None
+            use_residual = False
+
     cv_rows.append({
         "fold": "OOF_all",
-        "model": f"BestBlend_{best_name}_w={best_w:.2f}_bias={bias:.2f}",
+        "model": f"BestBlend_{best_name}_w={best_w:.2f}_bias={bias:.2f}{'+resid' if use_residual else ''}",
         "mae": best_mae,
         "rmse": float(np.sqrt(np.mean((oof_y - oof_blend_best) ** 2))),
         "mape": float(np.mean(np.abs((oof_y - oof_blend_best) / np.clip(oof_y, 1e-9, None))) * 100.0),
@@ -277,6 +316,12 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8) -> Dic
         else:
             oof_all["pred_blend_best"] = oof_all.get("pred_hgb_ensem3", oof_all["pred_logridge"]).values
         oof_all["pred_blend_best_biascorr"] = oof_all["pred_blend_best"].values + bias
+        if use_residual and residual_model is not None:
+            Xr_all = pd.DataFrame({"base": oof_all["pred_blend_best_biascorr"].values, "dist": oof_all["distance"].fillna(0.0).astype(float).values})
+            if "equipment" in oof_all.columns:
+                for eq in ["Dry Van", "Reefer", "Flatbed"]:
+                    Xr_all[f"eq_{eq}"] = (oof_all["equipment"].astype(str) == eq).astype(float).values
+            oof_all["pred_final_residcorr"] = np.clip(oof_all["pred_blend_best_biascorr"].values + residual_model.predict(Xr_all.values), 0.01, None)
         oof_path = config.PATHS.outputs_dir / "oof_predictions.csv"
         oof_path.parent.mkdir(parents=True, exist_ok=True)
         oof_all.to_csv(oof_path, index=False)
@@ -307,7 +352,7 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8) -> Dic
         "model_lgb": final_lgb,
         "model": final_ens[0],
         "feat_cols": feat_cols,
-        "kind": f"blend_{best_name}_w{best_w:.2f}_bias{bias:.2f}_optuna{optuna_trials}",
+        "kind": f"blend_{best_name}_w{best_w:.2f}_bias{bias:.2f}_optuna{optuna_trials}{'_resid' if use_residual else ''}",
         "best_name": best_name,
         "best_w": best_w,
         "bias_correction": bias,
@@ -315,6 +360,8 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8) -> Dic
         "has_optuna": HAS_OPTUNA,
         "tuned_hgb_params": tuned_hgb_params,
         "tuned_lgb_params": tuned_lgb_params,
+        "residual_model": residual_model if use_residual else None,
+        "use_residual": use_residual,
     }
     out_dir = config.PATHS.root / "artifacts"
     out_dir.mkdir(exist_ok=True)
@@ -334,6 +381,12 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8) -> Dic
     else:
         preds = pred_e
     preds = np.clip(preds + bias, 0.01, None)
+    if use_residual and residual_model is not None:
+        Xrv = pd.DataFrame({"base": preds, "dist": valc["distance"].fillna(0.0).astype(float).values})
+        if "equipment" in valc.columns:
+            for eq in ["Dry Van", "Reefer", "Flatbed"]:
+                Xrv[f"eq_{eq}"] = (valc["equipment"].astype(str) == eq).astype(float).values
+        preds = np.clip(preds + residual_model.predict(Xrv.values), 0.01, None)
 
     sub = pd.DataFrame({"load_id": val["load_id"].astype(str), "predicted_rate": preds})
     try:
