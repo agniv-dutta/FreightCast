@@ -1,6 +1,6 @@
 # run_all evidence
 
-- UTC: 2026-12-11T11:15:40.661692+00:00
+- UTC: 2026-12-12T06:38:21.670485+00:00
 
 - PASS: `pytest`
 - PASS: `cv_train`
