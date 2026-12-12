@@ -13,3 +13,4 @@ pytest
 ruff
 python-docx
 statsmodels>=0.14.0
+locust>=2.48.0

@@ -3,6 +3,7 @@ data/raw/*.csv
 data/processed/
 *.csv
 !reports/e7_lane_selection.csv
+!loadtest/results/*.csv
 
 # artifacts
 *.pkl
