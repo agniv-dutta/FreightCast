@@ -34,7 +34,7 @@ class LogLGB:
         self.model = None
         self.params = params or {}
 
-    def fit(self, X, y):
+    def fit(self, X, y, sample_weight=None):
         y_log = np.log1p(np.clip(np.asarray(y, dtype=float), 0, None))
         base = {
             "n_estimators": 300,
@@ -47,7 +47,10 @@ class LogLGB:
         }
         base.update(self.params)
         self.model = lgb.LGBMRegressor(**base)
-        self.model.fit(X, y_log)
+        try:
+            self.model.fit(X, y_log, sample_weight=sample_weight)
+        except TypeError:
+            self.model.fit(X, y_log)
         return self
 
     def predict(self, X):
@@ -113,7 +116,7 @@ def _tune_lgb_optuna(Xtr, ytr, Xva, yva, n_trials: int = 10) -> dict:
     return best
 
 
-def _fit_hgb_ensemble(X, y, seeds=(42, 43, 44), hgb_params: dict | None = None):
+def _fit_hgb_ensemble(X, y, seeds=(42, 43, 44), hgb_params: dict | None = None, sample_weight=None):
     models = []
     for s in seeds:
         from sklearn.ensemble import HistGradientBoostingRegressor
@@ -122,7 +125,10 @@ def _fit_hgb_ensemble(X, y, seeds=(42, 43, 44), hgb_params: dict | None = None):
         p = dict(hgb_params or {"max_depth": 6, "learning_rate": 0.08, "max_iter": 250})
         p["random_state"] = s
         est = HistGradientBoostingRegressor(**p)
-        est.fit(X, y_log)
+        try:
+            est.fit(X, y_log, sample_weight=sample_weight)
+        except TypeError:
+            est.fit(X, y_log)
         m = LogHGB()
         m.model = est
         models.append(m)
@@ -134,8 +140,14 @@ def _pred_ensemble(models, X):
     return np.mean(np.vstack(preds), axis=0)
 
 
-def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8) -> Dict:
-    df = load_train()
+def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_decay_weights: bool = True, decay_half_life_days: int = 60) -> Dict:
+    df = load_train().copy()
+    if use_decay_weights and "date" in df.columns:
+        df[config.DATE_COL] = pd.to_datetime(df[config.DATE_COL])
+        maxd = df[config.DATE_COL].max()
+        df["w_decay"] = (0.5 ** ((maxd - df[config.DATE_COL]).dt.days / float(decay_half_life_days))).clip(lower=0.01)
+    else:
+        df["w_decay"] = 1.0
     folds = temporal_folds(df, date_col=config.DATE_COL, gap_days=7)
 
     cv_rows: List[Dict] = []
@@ -161,6 +173,9 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8) -> Dic
         Xva2 = Xva[feat_cols].fillna(0.0).values
         ytr = trc[config.TARGET_COL].astype(float).values
         yva = vac[config.TARGET_COL].astype(float).values
+        wtr = None
+        if "w_decay" in tr.columns:
+            wtr = tr.loc[trc.index, "w_decay"].values
 
         m_ridge = LogRidge(alpha=1.0).fit(Xtr2, ytr)
         p_ridge = m_ridge.predict(Xva2)
@@ -170,12 +185,16 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8) -> Dic
         # Optuna tune on first fold only (to save time), reuse params
         if fold.name == folds[0].name and HAS_OPTUNA:
             tuned_hgb_params = _tune_hgb_optuna(Xtr2, ytr, Xva2, yva, n_trials=optuna_trials)
-        m_hgb = LogHGB(max_depth=int(tuned_hgb_params.get("max_depth", 6)), learning_rate=float(tuned_hgb_params.get("learning_rate", 0.08)), max_iter=int(tuned_hgb_params.get("max_iter", 250))).fit(Xtr2, ytr)
+        m_hgb = LogHGB(max_depth=int(tuned_hgb_params.get("max_depth", 6)), learning_rate=float(tuned_hgb_params.get("learning_rate", 0.08)), max_iter=int(tuned_hgb_params.get("max_iter", 250)))
+        try:
+            m_hgb.fit(Xtr2, ytr, sample_weight=wtr)  # type: ignore[arg-type]
+        except TypeError:
+            m_hgb.fit(Xtr2, ytr)
         p_hgb = m_hgb.predict(Xva2)
         cv_rows.append({"fold": fold.name, "model": "LogHGB(tuned)", **evaluate(yva, p_hgb)})
         oof_hgb_all.append(p_hgb)
 
-        ens_models = _fit_hgb_ensemble(Xtr2, ytr, seeds=(42, 43, 44), hgb_params={k: v for k, v in tuned_hgb_params.items() if k != "random_state"})
+        ens_models = _fit_hgb_ensemble(Xtr2, ytr, seeds=(42, 43, 44), hgb_params={k: v for k, v in tuned_hgb_params.items() if k != "random_state"}, sample_weight=wtr)
         p_ens = _pred_ensemble(ens_models, Xva2)
         cv_rows.append({"fold": fold.name, "model": "HGB_ensem3(tuned)", **evaluate(yva, p_ens)})
         oof_ens_all.append(p_ens)
@@ -334,13 +353,19 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8) -> Dic
     feat_cols = [c for c in X_all.columns if np.issubdtype(X_all[c].dtype, np.number)]
     X_all2 = X_all[feat_cols].fillna(0.0).values
     y_all = dfc[config.TARGET_COL].astype(float).values
+    w_all = dfc["w_decay"].values if "w_decay" in dfc.columns else None
 
     final_ridge = LogRidge(alpha=1.0).fit(X_all2, y_all)
-    final_ens = _fit_hgb_ensemble(X_all2, y_all, seeds=(42, 43, 44), hgb_params={k: v for k, v in tuned_hgb_params.items() if k != "random_state"})
+    final_ens = _fit_hgb_ensemble(X_all2, y_all, seeds=(42, 43, 44), hgb_params={k: v for k, v in tuned_hgb_params.items() if k != "random_state"}, sample_weight=w_all)
     final_lgb = None
     if HAS_LGB:
         try:
-            final_lgb = LogLGB(params={k: v for k, v in tuned_lgb_params.items()}).fit(X_all2, y_all)
+            fl = LogLGB(params={k: v for k, v in tuned_lgb_params.items()})
+            try:
+                fl.fit(X_all2, y_all, sample_weight=w_all)  # type: ignore[arg-type]
+            except TypeError:
+                fl.fit(X_all2, y_all)
+            final_lgb = fl
         except Exception:
             final_lgb = None
 
