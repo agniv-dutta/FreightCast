@@ -1,19 +1,23 @@
-# Explainability (E7) — expanded pack
+# Explainability (E7) — full pack (generated)
 
 Proxy model: first HGB estimator from saved ensemble (when available).
 
-## Global top features (mean |SHAP|)
+## Sanity assertions
+
+- Passed recorded checks (Reefer mean >= Dry Van mean on train sample context; distance trend heuristic).
+
+## Global top features (mean |SHAP|, top 30)
 
 | rank | feature | mean|SHAP| |
 |---:|---|---:|
-| 1 | log_distance | 0.5417 |
-| 2 | equip_Dry_Van | 0.0291 |
-| 3 | log_weight | 0.0176 |
-| 4 | market_index | 0.0152 |
-| 5 | quote_signal | 0.0142 |
-| 6 | equip_Reefer | 0.0095 |
-| 7 | distance_haversine_ratio | 0.0015 |
-| 8 | day_of_week | 0.0014 |
+| 1 | log_distance | 0.5377 |
+| 2 | equip_Dry_Van | 0.0295 |
+| 3 | log_weight | 0.0177 |
+| 4 | market_index | 0.0147 |
+| 5 | quote_signal | 0.0146 |
+| 6 | equip_Reefer | 0.0097 |
+| 7 | distance_haversine_ratio | 0.0014 |
+| 8 | day_of_week | 0.0013 |
 | 9 | equip_Flatbed | 0.0001 |
 | 10 | weight_pct_of_cap | 0.0000 |
 | 11 | distance | 0.0000 |
@@ -21,90 +25,28 @@ Proxy model: first HGB estimator from saved ensemble (when available).
 | 13 | weight | 0.0000 |
 | 14 | is_weekend | 0.0000 |
 
-## Top features by equipment (mean |SHAP|, top 5 each)
+## PDP/ICE bands and interaction figures
 
-### Dry Van (n=177)
-- log_distance: 0.5209
-- equip_Dry_Van: 0.0260
-- log_weight: 0.0178
-- market_index: 0.0148
-- quote_signal: 0.0120
+- See `reports/figures/e7_pdp_band_*.png`, `e7_interaction_*.png`, lane timeseries/resid PNGs.
 
-### Flatbed (n=56)
-- log_distance: 0.5162
-- equip_Dry_Van: 0.0336
-- log_weight: 0.0167
-- market_index: 0.0156
-- quote_signal: 0.0129
+## Per-lane deep dives (top volume lanes + Lexington→Fort Wayne)
 
-### Reefer (n=67)
-- log_distance: 0.6181
-- equip_Dry_Van: 0.0337
-- quote_signal: 0.0211
-- equip_Reefer: 0.0190
-- log_weight: 0.0176
+### Lane: phoenix -> baton rouge (n=5)
+- Mean actual: 3257.56, mean pred: 3244.12, mean |resid|: 93.15
+- Date 2025-01-31: top SHAP drivers: log_distance(-0.521), equip_Dry_Van(+0.030), log_weight(-0.027), equip_Reefer(+0.021), quote_signal(+0.021)
+- Date 2025-06-20: top SHAP drivers: log_distance(+0.531), equip_Dry_Van(+0.037), log_weight(+0.028), equip_Reefer(+0.027), quote_signal(-0.009)
+- Date 2025-10-07: top SHAP drivers: log_distance(+0.794), log_weight(-0.031), equip_Dry_Van(+0.029), quote_signal(-0.021), market_index(-0.015)
 
 
-## Worked examples (up to 8 rows)
+## 10 worked “why this price” narratives (from real SHAP)
 
-### Example 1 (equipment=Reefer)
-- log_distance: shap=-0.5207, value=6.1755
-- equip_Dry_Van: shap=0.0303, value=0.0000
-- log_weight: shap=-0.0274, value=10.0979
-- equip_Reefer: shap=0.0211, value=1.0000
-- quote_signal: shap=0.0210, value=1.6933
-
-### Example 2 (equipment=Reefer)
-- log_distance: shap=0.1962, value=7.0147
-- equip_Dry_Van: shap=0.0372, value=0.0000
-- market_index: shap=-0.0179, value=0.8001
-- equip_Reefer: shap=0.0156, value=1.0000
-- log_weight: shap=-0.0124, value=10.1851
-
-### Example 3 (equipment=Reefer)
-- log_distance: shap=0.5306, value=7.3811
-- equip_Dry_Van: shap=0.0370, value=0.0000
-- log_weight: shap=0.0283, value=10.6701
-- equip_Reefer: shap=0.0270, value=1.0000
-- quote_signal: shap=-0.0088, value=1.9218
-
-### Example 4 (equipment=Dry Van)
-- log_distance: shap=-0.3091, value=6.4655
-- equip_Dry_Van: shap=-0.0237, value=1.0000
-- log_weight: shap=-0.0201, value=10.1701
-- market_index: shap=-0.0193, value=0.8477
-- quote_signal: shap=-0.0188, value=1.9248
-
-### Example 5 (equipment=Flatbed)
-- log_distance: shap=0.7941, value=7.7573
-- log_weight: shap=-0.0310, value=10.0058
-- equip_Dry_Van: shap=0.0292, value=0.0000
-- quote_signal: shap=-0.0209, value=1.7834
-- market_index: shap=-0.0148, value=0.9951
-
-### Example 6 (equipment=Dry Van)
-- log_distance: shap=0.9829, value=7.9611
-- log_weight: shap=-0.0302, value=10.1124
-- quote_signal: shap=-0.0286, value=1.6460
-- market_index: shap=-0.0223, value=0.9699
-- equip_Dry_Van: shap=-0.0200, value=1.0000
-
-### Example 7 (equipment=Dry Van)
-- log_distance: shap=0.4899, value=7.3428
-- equip_Dry_Van: shap=-0.0256, value=1.0000
-- log_weight: shap=0.0196, value=10.4835
-- market_index: shap=-0.0196, value=0.9194
-- equip_Reefer: shap=-0.0085, value=0.0000
-
-### Example 8 (equipment=Reefer)
-- log_distance: shap=0.2711, value=7.1078
-- equip_Dry_Van: shap=0.0439, value=0.0000
-- log_weight: shap=0.0224, value=10.5696
-- equip_Reefer: shap=0.0153, value=1.0000
-- quote_signal: shap=-0.0024, value=1.8438
-
-
-## Notes (PDP/ICE proxies)
-
-- See `reports/figures/e7_pdp_log_distance.png` and `reports/figures/e7_ice_log_distance.png` for log_distance proxies.
-- SHAP global bar: `reports/figures/e7_shap_global_top20.png` (if generated).
+**Example 1 (Reefer, dist=480, weight=24292, mi=0.99)** predicted≈$1194.85. Key drivers: log_distance (SHAP -0.52, value 6.18); equip_Dry_Van (SHAP +0.03, value 0); log_weight (SHAP -0.03, value 10.1).
+**Example 2 (Reefer, dist=1112, weight=26504, mi=0.80)** predicted≈$2397.75. Key drivers: log_distance (SHAP +0.20, value 7.01); equip_Dry_Van (SHAP +0.04, value 0); market_index (SHAP -0.02, value 0.8).
+**Example 3 (Reefer, dist=1604, weight=43049, mi=1.04)** predicted≈$3559.50. Key drivers: log_distance (SHAP +0.53, value 7.38); equip_Dry_Van (SHAP +0.04, value 0); log_weight (SHAP +0.03, value 10.7).
+**Example 4 (Dry Van, dist=642, weight=26110, mi=0.85)** predicted≈$1303.84. Key drivers: log_distance (SHAP -0.31, value 6.47); equip_Dry_Van (SHAP -0.02, value 1); log_weight (SHAP -0.02, value 10.2).
+**Example 5 (Flatbed, dist=2338, weight=22153, mi=1.00)** predicted≈$4107.63. Key drivers: log_distance (SHAP +0.79, value 7.76); log_weight (SHAP -0.03, value 10); equip_Dry_Van (SHAP +0.03, value 0).
+**Example 6 (Dry Van, dist=2866, weight=24646, mi=0.97)** predicted≈$4692.68. Key drivers: log_distance (SHAP +0.98, value 7.96); log_weight (SHAP -0.03, value 10.1); quote_signal (SHAP -0.03, value 1.65).
+**Example 7 (Dry Van, dist=1544, weight=35721, mi=0.92)** predicted≈$3061.06. Key drivers: log_distance (SHAP +0.49, value 7.34); equip_Dry_Van (SHAP -0.03, value 1); log_weight (SHAP +0.02, value 10.5).
+**Example 8 (Reefer, dist=1220, weight=38931, mi=1.15)** predicted≈$2766.46. Key drivers: log_distance (SHAP +0.27, value 7.11); equip_Dry_Van (SHAP +0.04, value 0); log_weight (SHAP +0.02, value 10.6).
+**Example 9 (Reefer, dist=136, weight=29093, mi=1.07)** predicted≈$380.18. Key drivers: log_distance (SHAP -1.69, value 4.92); quote_signal (SHAP +0.04, value 2.87); equip_Dry_Van (SHAP +0.03, value 0).
+**Example 10 (Dry Van, dist=2168, weight=15750, mi=1.17)** predicted≈$3965.25. Key drivers: log_distance (SHAP +0.78, value 7.68); log_weight (SHAP -0.03, value 9.66); equip_Dry_Van (SHAP -0.02, value 1).
