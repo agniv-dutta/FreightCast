@@ -43,6 +43,8 @@ def main() -> None:
         try:
             from .ensemble import StackedRegressor
             stack = StackedRegressor.load(str(stack_path))
+            if config.USE_Q50_BLEND and "pred_q50" not in stack.level0_names:
+                raise ValueError("configured Q50 blend requires a stack containing pred_q50")
             preds = stack.predict(Xv2)
             used_stack = True
         except Exception:
@@ -59,7 +61,25 @@ def main() -> None:
         use_residual = bool(artifacts.get("use_residual", False))
         pred_r = ridge.predict(Xv2) if ridge is not None else np.zeros(len(Xv2))
         pred_e = np.mean([m.predict(Xv2) for m in ens], axis=0) if ens else pred_r
-        if best_name == "lgb_ens" and lgbm is not None:
+        if best_name == "nnls_q50":
+            q50_model = artifacts.get("model_q50")
+            q50_weights = artifacts.get("q50_blend_weights")
+            q50_columns = artifacts.get("q50_blend_columns")
+            if q50_model is None or q50_weights is None or not q50_columns:
+                raise RuntimeError(
+                    "Q50 blend selected but the trained quantile model/weights are missing"
+                )
+            base_predictions = {
+                "ridge": pred_r,
+                "hgb_ensem3": pred_e,
+                "lgb": lgbm.predict(Xv2) if lgbm is not None else pred_e,
+                "q50": np.asarray(q50_model.predict(Xv2), dtype=float),
+            }
+            preds = sum(
+                float(q50_weights[index]) * base_predictions[column]
+                for index, column in enumerate(q50_columns)
+            )
+        elif best_name == "lgb_ens" and lgbm is not None:
             preds = best_w * lgbm.predict(Xv2) + (1.0 - best_w) * pred_e
         elif best_name == "ridge_lgb" and lgbm is not None:
             preds = best_w * pred_r + (1.0 - best_w) * lgbm.predict(Xv2)

@@ -142,6 +142,15 @@ def _pred_ensemble(models, X):
     return np.mean(np.vstack(preds), axis=0)
 
 
+def _nnls_blend_weights(X: np.ndarray, y: np.ndarray) -> np.ndarray:
+    from scipy.optimize import nnls
+
+    weights, _ = nnls(X, y)
+    if weights.sum() <= 1e-12:
+        return np.full(X.shape[1], 1.0 / X.shape[1])
+    return weights / weights.sum()
+
+
 def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_decay_weights: bool = True, decay_half_life_days: int = 60) -> Dict:
     df = load_train().copy()
     if use_decay_weights and "date" in df.columns:
@@ -154,7 +163,7 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_de
 
     cv_rows: List[Dict] = []
     oof_frames: List[pd.DataFrame] = []
-    oof_ridge_all, oof_hgb_all, oof_ens_all, oof_lgb_all, oof_y_all = [], [], [], [], []
+    oof_ridge_all, oof_hgb_all, oof_ens_all, oof_lgb_all, oof_q50_all, oof_y_all = [], [], [], [], [], []
     oof_feat_rows: list[dict] = []
     tuned_hgb_params = {"max_depth": 6, "learning_rate": 0.08, "max_iter": 250, "random_state": 42}
     tuned_lgb_params = {"n_estimators": 300, "learning_rate": 0.05, "num_leaves": 31, "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42, "verbosity": -1}
@@ -214,6 +223,14 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_de
         else:
             oof_lgb_all.append(np.full_like(yva, np.nan, dtype=float))
 
+        p_q50 = None
+        if config.USE_Q50_BLEND:
+            from .e6_quantiles import _fit_catboost_quantiles
+
+            q50_model = _fit_catboost_quantiles(Xtr2, ytr, alphas=(0.5,))[0.5]
+            p_q50 = np.clip(np.asarray(q50_model.predict(Xva2), dtype=float), 0.01, None)
+            oof_q50_all.append(p_q50)
+
         oof_y_all.append(yva)
 
         if save_oof:
@@ -224,6 +241,8 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_de
             oof["pred_hgb_ensem3"] = p_ens
             if HAS_LGB and len(oof_lgb_all) and not np.all(np.isnan(oof_lgb_all[-1])):
                 oof["pred_loglgb"] = oof_lgb_all[-1]
+            if p_q50 is not None:
+                oof["pred_q50"] = p_q50
             oof["fold"] = fold.name
             oof_frames.append(oof)
 
@@ -296,6 +315,29 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_de
     except Exception:
         pass
 
+    q50_blend_columns: list[str] = []
+    q50_blend_weights = None
+    if config.USE_Q50_BLEND:
+        if not oof_q50_all:
+            raise RuntimeError("Q50 blend is enabled but no quantile OOF predictions were produced")
+        q50_blend_columns = ["ridge", "hgb_ensem3"]
+        q50_parts = [oof_r, oof_e]
+        if HAS_LGB and any(not np.all(np.isnan(values)) for values in oof_lgb_all):
+            oof_l = np.concatenate(
+                [values if not np.all(np.isnan(values)) else ensemble
+                 for values, ensemble in zip(oof_lgb_all, oof_ens_all)]
+            )
+            q50_blend_columns.append("lgb")
+            q50_parts.append(oof_l)
+        q50_blend_columns.append("q50")
+        q50_parts.append(np.concatenate(oof_q50_all))
+        q50_matrix = np.column_stack(q50_parts)
+        q50_blend_weights = _nnls_blend_weights(q50_matrix, oof_y)
+        oof_blend_best = np.clip(q50_matrix @ q50_blend_weights, 0.01, None)
+        best_mae = float(np.mean(np.abs(oof_y - oof_blend_best)))
+        best_name = "nnls_q50"
+        best_w = 0.0
+
     bias = float(np.mean(oof_y - oof_blend_best))
     # Residual stage (optional): predict residual = y - oof_blend_best using simple features from OOF frames
     residual_model = None
@@ -305,7 +347,28 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_de
             from sklearn.ensemble import HistGradientBoostingRegressor
             oof_all_tmp = pd.concat(oof_frames, ignore_index=True)
             # reconstruct base blend per row
-            if best_name == "ridge_ens":
+            if best_name == "nnls_q50":
+                blend_prediction_columns = {
+                    "ridge": "pred_logridge",
+                    "hgb_ensem3": "pred_hgb_ensem3",
+                    "lgb": "pred_loglgb",
+                    "q50": "pred_q50",
+                }
+                base_oof = np.zeros(len(oof_all_tmp), dtype=float)
+                for index, name in enumerate(q50_blend_columns):
+                    column = blend_prediction_columns[name]
+                    if name == "lgb":
+                        values = (
+                            oof_all_tmp[column].fillna(
+                                oof_all_tmp["pred_hgb_ensem3"]
+                            ).values
+                            if column in oof_all_tmp.columns
+                            else oof_all_tmp["pred_hgb_ensem3"].values
+                        )
+                    else:
+                        values = oof_all_tmp[column].values
+                    base_oof += q50_blend_weights[index] * values
+            elif best_name == "ridge_ens":
                 base_oof = best_w * oof_all_tmp["pred_logridge"].values + (1.0 - best_w) * oof_all_tmp["pred_hgb_ensem3"].values
             elif best_name == "ridge_lgb" and "pred_loglgb" in oof_all_tmp.columns:
                 base_oof = best_w * oof_all_tmp["pred_logridge"].values + (1.0 - best_w) * oof_all_tmp["pred_loglgb"].values
@@ -363,7 +426,27 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_de
 
     if save_oof and oof_frames:
         oof_all = pd.concat(oof_frames, ignore_index=True)
-        if best_name == "ridge_ens":
+        if best_name == "nnls_q50":
+            prediction_columns = {
+                "ridge": "pred_logridge",
+                "hgb_ensem3": "pred_hgb_ensem3",
+                "lgb": "pred_loglgb",
+                "q50": "pred_q50",
+            }
+            predictions = []
+            for name in q50_blend_columns:
+                column = prediction_columns[name]
+                if name == "lgb":
+                    values = (
+                        oof_all[column].fillna(oof_all["pred_hgb_ensem3"]).values
+                        if column in oof_all.columns
+                        else oof_all["pred_hgb_ensem3"].values
+                    )
+                else:
+                    values = oof_all[column].values
+                predictions.append(values)
+            oof_all["pred_blend_best"] = np.column_stack(predictions) @ q50_blend_weights
+        elif best_name == "ridge_ens":
             oof_all["pred_blend_best"] = best_w * oof_all["pred_logridge"].values + (1.0 - best_w) * oof_all["pred_hgb_ensem3"].values
         elif best_name == "ridge_lgb" and "pred_loglgb" in oof_all.columns:
             oof_all["pred_blend_best"] = best_w * oof_all["pred_logridge"].values + (1.0 - best_w) * oof_all["pred_loglgb"].values
@@ -412,11 +495,14 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_de
         "model_ridge": final_ridge,
         "model_hgb_ensemble": final_ens,
         "model_lgb": final_lgb,
+        "model_q50": None,
         "model": final_ens[0],
         "feat_cols": feat_cols,
         "kind": f"blend_{best_name}_w{best_w:.2f}_bias{bias:.2f}_optuna{optuna_trials}{'_resid' if use_residual else ''}",
         "best_name": best_name,
         "best_w": best_w,
+        "q50_blend_columns": q50_blend_columns,
+        "q50_blend_weights": q50_blend_weights,
         "bias_correction": bias,
         "has_lgb": HAS_LGB,
         "has_optuna": HAS_OPTUNA,
@@ -425,6 +511,10 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_de
         "residual_model": residual_model if use_residual else None,
         "use_residual": use_residual,
     }
+    if config.USE_Q50_BLEND:
+        from .e6_quantiles import _fit_catboost_quantiles
+
+        artifacts["model_q50"] = _fit_catboost_quantiles(X_all2, y_all, alphas=(0.5,))[0.5]
     out_dir = config.PATHS.root / "artifacts"
     out_dir.mkdir(exist_ok=True)
     joblib.dump(artifacts, out_dir / "model_artifacts.joblib")
@@ -434,7 +524,18 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_de
     Xv = fb.transform(valc)[feat_cols].fillna(0.0).values
     pred_r = final_ridge.predict(Xv)
     pred_e = _pred_ensemble(final_ens, Xv)
-    if best_name == "ridge_ens":
+    if best_name == "nnls_q50":
+        base_predictions = {
+            "ridge": pred_r,
+            "hgb_ensem3": pred_e,
+            "lgb": final_lgb.predict(Xv) if final_lgb is not None else pred_e,
+            "q50": np.asarray(artifacts["model_q50"].predict(Xv), dtype=float),
+        }
+        preds = sum(
+            q50_blend_weights[index] * base_predictions[column]
+            for index, column in enumerate(q50_blend_columns)
+        )
+    elif best_name == "ridge_ens":
         preds = best_w * pred_r + (1.0 - best_w) * pred_e
     elif best_name == "ridge_lgb" and final_lgb is not None:
         preds = best_w * pred_r + (1.0 - best_w) * final_lgb.predict(Xv)

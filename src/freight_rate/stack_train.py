@@ -24,7 +24,12 @@ class _EnsWrap:
 def _load_oof_base(oof_path: Path) -> Tuple[np.ndarray, np.ndarray, List[str]]:
     oof = pd.read_csv(oof_path)
     pred_cols = []
-    for c in ["pred_logridge", "pred_loghgb", "pred_loglgb", "pred_hgb_ensem3"]:
+    candidate_columns = (
+        ["pred_logridge", "pred_hgb_ensem3", "pred_loglgb", "pred_q50"]
+        if config.USE_Q50_BLEND
+        else ["pred_logridge", "pred_loghgb", "pred_loglgb", "pred_hgb_ensem3"]
+    )
+    for c in candidate_columns:
         if c in oof.columns:
             pred_cols.append(c)
     if len(pred_cols) < 2:
@@ -148,6 +153,8 @@ def build_and_save_stack(oof_path: Path | None = None, out_path: Path | None = N
             level0.append(_EnsWrap(art["model_hgb_ensemble"]))
         if art.get("model_lgb") is not None:
             level0.append(art["model_lgb"])
+        if config.USE_Q50_BLEND and art.get("model_q50") is not None:
+            level0.append(art["model_q50"])
     if len(level0) == 0:
         raise RuntimeError("No level0 models found in artifacts/model_artifacts.joblib; run cv_train first.")
     stack = StackedRegressor(

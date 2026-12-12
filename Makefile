@@ -1,4 +1,4 @@
-.PHONY: setup test lint eda train predict december score report all fast verify
+.PHONY: setup test lint eda train predict december score report all fast verify mlflow-up mlflow-ui
 
 setup:
 	python -m venv .venv
@@ -42,3 +42,10 @@ fast:
 
 verify:
 	.venv\\Scripts\\python scripts/verify_deliverables.py
+
+mlflow-up:
+	docker compose -f docker-compose.mlflow.yml up -d
+
+mlflow-ui:
+	docker compose -f docker-compose.mlflow.yml up -d
+	python -m webbrowser http://localhost:5000

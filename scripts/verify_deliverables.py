@@ -212,10 +212,14 @@ def check_q2() -> str:
         if ("dist" in group or re.search(r"\d\s*(?:-|–|to|,)\s*\d", group))
         and group not in {"overall", "all", "total"}
     }
-    if len(distance_groups) < 2:
+    expected_distance_buckets = {"0-250", "250-500", "500-1000", "1000-2000", "2000+"}
+    missing_distance_buckets = {
+        bucket for bucket in expected_distance_buckets
+        if not any(bucket in group for group in distance_groups)
+    }
+    if missing_distance_buckets:
         raise CheckError(
-            f"need coverage rows for each distance bucket; found {len(distance_groups)} "
-            f"recognizable bucket(s)"
+            f"missing distance bucket coverage rows: {sorted(missing_distance_buckets)}"
         )
 
     overall = overall_rows[0]

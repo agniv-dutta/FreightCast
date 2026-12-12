@@ -5,8 +5,8 @@ from pathlib import Path
 
 
 SEED: int = 42
-Q50_BLEND_DECISION = "PENDING"
-USE_Q50_BLEND = False
+Q50_BLEND_DECISION = "ADOPT"
+USE_Q50_BLEND = True
 
 
 @dataclass(frozen=True)
