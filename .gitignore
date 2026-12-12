@@ -16,6 +16,9 @@ __pycache__/
 
 # Generated local model binaries and load-test caches
 artifacts/*.joblib
+artifacts/*.db
+data/mlflow/artifacts/
+mlruns/
 loadtest/__pycache__/
 
 # large/binary junk

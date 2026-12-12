@@ -1,0 +1,6 @@
+Model: freight-rate
+Alias: champion
+Version: 3
+Run ID: c9a62ca44950456abc651f52d52089bc
+Source: models:/m-5f18b1a2765f4dd78fac4d61708e5315
+Tracking URI: sqlite:///C:/Users/Agniv Dutta/FreightCast/artifacts/mlflow_evidence.db
