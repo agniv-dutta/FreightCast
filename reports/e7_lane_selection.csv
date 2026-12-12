@@ -1,0 +1,12 @@
+lane,volume,pickup,delivery
+phoenix -> shreveport,39,phoenix,shreveport
+columbia -> oklahoma city,39,columbia,oklahoma city
+lexington -> atlanta,39,lexington,atlanta
+fort wayne -> philadelphia,38,fort wayne,philadelphia
+richmond -> oklahoma city,37,richmond,oklahoma city
+fort wayne -> hartford,37,fort wayne,hartford
+richmond -> phoenix,37,richmond,phoenix
+lexington -> cincinnati,37,lexington,cincinnati
+shreveport -> hartford,37,shreveport,hartford
+lexington -> kansas city,37,lexington,kansas city
+lexington -> fort wayne,32,lexington,fort wayne

@@ -1,0 +1,15 @@
+feature,mean_abs_shap
+log_distance,0.5454995916581917
+equip_Dry_Van,0.029271007357488728
+log_weight,0.01748119554444338
+market_index,0.014220387223128472
+quote_signal,0.01377270226012791
+equip_Reefer,0.0098212234738986
+day_of_week,0.0012813551777067608
+distance_haversine_ratio,0.0012674810649758125
+equip_Flatbed,0.00012220813639516034
+weight_pct_of_cap,0.0
+distance,0.0
+distance_sq,0.0
+weight,0.0
+is_weekend,0.0

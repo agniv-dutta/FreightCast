@@ -2,14 +2,20 @@
 data/raw/*.csv
 data/processed/
 *.csv
+!reports/e7_lane_selection.csv
 
 # artifacts
 *.pkl
 __pycache__/
 .venv/
+.vscode/
 *.pyc
 .pytest_cache/
 .ruff_cache/
+
+# Generated local model binaries and load-test caches
+artifacts/*.joblib
+loadtest/__pycache__/
 
 # large/binary junk
 *.pdf

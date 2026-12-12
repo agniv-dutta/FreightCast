@@ -1,4 +1,4 @@
-.PHONY: setup test lint eda train predict december score report all fast
+.PHONY: setup test lint eda train predict december score report all fast verify
 
 setup:
 	python -m venv .venv
@@ -31,7 +31,14 @@ report:
 	.venv\\Scripts\\python -m freight_rate.make_report_docx
 	.venv\\Scripts\\python -m freight_rate.make_report_pdf
 
-all: lint test eda train december score report
+explain:
+	.venv\\Scripts\\python -m freight_rate.e7_pdp_ice
+	.venv\\Scripts\\python -m freight_rate.e7_explainability_pack
+
+all: lint test eda train december score explain report
 
 fast:
 	.venv\\Scripts\\python -m pytest -q
+
+verify:
+	.venv\\Scripts\\python scripts/verify_deliverables.py
