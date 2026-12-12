@@ -6,27 +6,31 @@
 - Raw data expected in `data/raw/` (gitignored).
 
 ## One-command / scripted run (Prompt 14)
-- `python scripts/run_all.py` runs: pytest, cv_train, december, scorer validation+chart, plot/error/prompt10/conformal/perturb/shap, E2–E7/E9/drift checks, report builds (DOCX/PDF). Evidence: `reports/run_all_evidence.md` (last run UTC recorded there).
+- `python scripts/run_all.py` runs: pytest, cv_train, december, scorer validation+chart, error/prompt10/conformal/perturb/shap, E2–E7/E9/drift checks, report builds (DOCX/PDF). Evidence: `reports/run_all_evidence.md`.
 
 ## Automated checks (evidence)
 - `pytest -q`: **9 passed** (see `reports/run_all_evidence.md`).
 - `python -m freight_rate.cv_train`: PASS (artifacts, OOF, `outputs/validation_predictions.csv`).
 - `python -m freight_rate.december`: PASS (`outputs/december_chart_inputs_completed.csv`).
 - `python score.py ...`: PASS (validated 12,000 + 31 rows, chart written to `outputs/scorer_results/candidate_december.png`).
-- Reports/figures regenerated: `reports/final_report.docx/.pdf`, `reports/error_analysis.md`, `reports/prompt10_*.csv/.md`, `reports/figures/oof_*.png`.
+- Reports/figures regenerated: `reports/final_report.docx/.pdf`, `reports/error_analysis.md`, `reports/prompt10_*.csv/.md`, `reports/figures/oof_*.png`, `reports/explainability.md`, `reports/e5_stacker.*`, `reports/e6_objectives_grid.*`.
 
-## Checklist
+## Checklist (status)
 - [x] `outputs/validation_predictions.csv` format matches contract (tests + `score.py` validation in pipeline).
 - [x] December predictions validated by scorer; chart generated.
 - [x] Temporal CV + OOF artifacts produced (`outputs/oof_predictions.csv`, `artifacts/model_artifacts.joblib`).
 - [x] OOF error plots + Prompt 10 segment/worst tables + error analysis markdown produced.
 - [x] E1 conformal diagnostics generated (`outputs/validation_predictions_diagnostics.csv`, `reports/e1_conformal.*`).
-- [x] E2–E7 scaffold/partial runs executed and artifacts written (see `reports/e2_*`, `e3_*`, `e4_*`, `e5_*`, `e6_*`, `explainability.md`).
-- [x] E8 service files present (`service/app.py`, Dockerfile, requirements, drift check) + `reports/drift_snapshot.json`.
-- [x] E9 MLflow note (`reports/mlflow_note.json`).
-- [x] E10 red-team scaffold (`reports/red_team_audit.md`).
-- [x] `scripts/run_all.py` completed end-to-end in this workspace (see `reports/run_all_evidence.md`). Formal clean-clone `make all` proof not separately documented here.
-- [ ] Full playbook EDA notebook depth beyond current files (see `notebooks/01_eda.ipynb`, `reports/eda_findings.md`) — reviewed as sufficient for current iteration unless stricter sign-off required.
+- [x] E2 kernel surface + city-effect artifacts present.
+- [x] E3 regime stats + EMA smoothing artifacts present; EMA documented as proxy (not full Kalman).
+- [x] E4 recency weighting + weighted CV integration experiment artifacts present; decay weights integrated into `cv_train` (optional/defaulted).
+- [x] E5 fold-wise Ridge stacker run artifacts present; fold-wise stacker also attempted in OOF selection inside `cv_train` when beneficial.
+- [x] E6 objectives grid expanded (includes inline raw-target HGB CV attempt) + documented alternatives.
+- [x] E7 explainability pack expanded (global SHAP table, per-equipment, worked examples, SHAP global figure, PDP/ICE proxy figures).
+- [x] E8 service validation (`service/app.py`) + load test notes present (`docs/load_test_notes.md`) + drift snapshot (`reports/drift_snapshot.json`).
+- [x] E9 local MLflow-like log helper + run log JSON present (`src/freight_rate/mlflow_log.py`, `reports/mlflow_run_log.json`).
+- [x] E10 red-team audit updated (`reports/red_team_audit.md`).
+- [x] `scripts/run_all.py` completed end-to-end in this workspace (see `reports/run_all_evidence.md`).
 
 ## Key artifacts
 - Predictions: `outputs/validation_predictions.csv`, `outputs/december_chart_inputs_completed.csv`

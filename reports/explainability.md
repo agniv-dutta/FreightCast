@@ -1,4 +1,4 @@
-# Explainability (E7)
+# Explainability (E7) — expanded pack
 
 Proxy model: first HGB estimator from saved ensemble (when available).
 
@@ -102,3 +102,9 @@ Proxy model: first HGB estimator from saved ensemble (when available).
 - log_weight: shap=0.0224, value=10.5696
 - equip_Reefer: shap=0.0153, value=1.0000
 - quote_signal: shap=-0.0024, value=1.8438
+
+
+## Notes (PDP/ICE proxies)
+
+- See `reports/figures/e7_pdp_log_distance.png` and `reports/figures/e7_ice_log_distance.png` for log_distance proxies.
+- SHAP global bar: `reports/figures/e7_shap_global_top20.png` (if generated).

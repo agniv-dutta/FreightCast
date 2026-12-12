@@ -1,4 +1,5 @@
 {
-  "n_rows": 4,
-  "primary_used": "log1p(posted_rate) + L2 models + OOF blend/bias (+ optional residual)"
+  "n_rows": 5,
+  "primary_used": "log1p(posted_rate) + L2 models + OOF blend/bias (+ optional residual + optional foldwise stack)",
+  "notes": "Quantile/true pinball not run; raw-target HGB included as quick comparison where possible."
 }
