@@ -7,13 +7,12 @@ import joblib
 import numpy as np
 import pandas as pd
 
-import os
-
 from . import config
 from .cleaning import Cleaner
 from .features import FeatureBuilder
 from .io import load_train, load_validation, load_template
-from .models_sklearn import LogHGB, LogRidge
+from .models_sklearn import LogHGB, LogLGB, LogRidge
+from . import tracking
 from .validation import evaluate, temporal_folds
 
 try:
@@ -31,36 +30,9 @@ except Exception:
     HAS_OPTUNA = False
 
 
-class LogLGB:
-    def __init__(self, params: dict | None = None):
-        self.model = None
-        self.params = params or {}
-
-    def fit(self, X, y, sample_weight=None):
-        y_log = np.log1p(np.clip(np.asarray(y, dtype=float), 0, None))
-        base = {
-            "n_estimators": 300,
-            "learning_rate": 0.05,
-            "num_leaves": 31,
-            "subsample": 0.8,
-            "colsample_bytree": 0.8,
-            "random_state": 42,
-            "verbosity": -1,
-        }
-        base.update(self.params)
-        self.model = lgb.LGBMRegressor(**base)
-        try:
-            self.model.fit(X, y_log, sample_weight=sample_weight)
-        except TypeError:
-            self.model.fit(X, y_log)
-        return self
-
-    def predict(self, X):
-        pred = np.expm1(self.model.predict(X))
-        return np.clip(pred, 1.0, None)
-
-
-def _tune_hgb_optuna(Xtr, ytr, Xva, yva, n_trials: int = 10) -> dict:
+def _tune_hgb_optuna(
+    Xtr, ytr, Xva, yva, n_trials: int = 10, mlflow=None, fold_name: str = "F1"
+) -> dict:
     if not HAS_OPTUNA:
         return {"max_depth": 6, "learning_rate": 0.08, "max_iter": 250}
     from sklearn.ensemble import HistGradientBoostingRegressor
@@ -79,7 +51,17 @@ def _tune_hgb_optuna(Xtr, ytr, Xva, yva, n_trials: int = 10) -> dict:
 
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     study = optuna.create_study(direction="minimize", sampler=optuna.samplers.TPESampler(seed=42))
-    study.optimize(objective, n_trials=n_trials, show_progress_bar=False)
+    callbacks = (
+        [tracking.log_optuna_trial_callback(mlflow, fold_name, "hgb")]
+        if mlflow is not None
+        else None
+    )
+    study.optimize(
+        objective,
+        n_trials=n_trials,
+        show_progress_bar=False,
+        callbacks=callbacks,
+    )
     best = study.best_params.copy()
     best["max_iter"] = int(best.get("max_iter", 250))
     best["max_depth"] = int(best.get("max_depth", 6))
@@ -88,7 +70,9 @@ def _tune_hgb_optuna(Xtr, ytr, Xva, yva, n_trials: int = 10) -> dict:
     return best
 
 
-def _tune_lgb_optuna(Xtr, ytr, Xva, yva, n_trials: int = 10) -> dict:
+def _tune_lgb_optuna(
+    Xtr, ytr, Xva, yva, n_trials: int = 10, mlflow=None, fold_name: str = "F1"
+) -> dict:
     if not HAS_OPTUNA or not HAS_LGB:
         return {"n_estimators": 300, "learning_rate": 0.05, "num_leaves": 31, "subsample": 0.8, "colsample_bytree": 0.8, "random_state": 42, "verbosity": -1}
     ytr_log = np.log1p(np.clip(np.asarray(ytr, dtype=float), 0, None))
@@ -111,7 +95,17 @@ def _tune_lgb_optuna(Xtr, ytr, Xva, yva, n_trials: int = 10) -> dict:
 
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     study = optuna.create_study(direction="minimize", sampler=optuna.samplers.TPESampler(seed=42))
-    study.optimize(objective, n_trials=n_trials, show_progress_bar=False)
+    callbacks = (
+        [tracking.log_optuna_trial_callback(mlflow, fold_name, "lightgbm")]
+        if mlflow is not None
+        else None
+    )
+    study.optimize(
+        objective,
+        n_trials=n_trials,
+        show_progress_bar=False,
+        callbacks=callbacks,
+    )
     best = study.best_params.copy()
     best["random_state"] = 42
     best["verbosity"] = -1
@@ -151,7 +145,13 @@ def _nnls_blend_weights(X: np.ndarray, y: np.ndarray) -> np.ndarray:
     return weights / weights.sum()
 
 
-def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_decay_weights: bool = True, decay_half_life_days: int = 60) -> Dict:
+def _run_cv_and_train_final(
+    save_oof: bool = True,
+    optuna_trials: int = 8,
+    use_decay_weights: bool = True,
+    decay_half_life_days: int = 60,
+    mlflow=None,
+) -> Dict:
     df = load_train().copy()
     if use_decay_weights and "date" in df.columns:
         df[config.DATE_COL] = pd.to_datetime(df[config.DATE_COL])
@@ -173,6 +173,7 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_de
         va = df.iloc[fold.valid_idx].copy()
         if len(va) == 0:
             continue
+        tracking.start_fold_run(mlflow, fold)
         cleaner = Cleaner().fit(tr)
         trc = cleaner.transform(tr)
         vac = cleaner.transform(va)
@@ -195,7 +196,10 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_de
 
         # Optuna tune on first fold only (to save time), reuse params
         if fold.name == folds[0].name and HAS_OPTUNA:
-            tuned_hgb_params = _tune_hgb_optuna(Xtr2, ytr, Xva2, yva, n_trials=optuna_trials)
+            tuned_hgb_params = _tune_hgb_optuna(
+                Xtr2, ytr, Xva2, yva, n_trials=optuna_trials,
+                mlflow=mlflow, fold_name=fold.name,
+            )
         m_hgb = LogHGB(max_depth=int(tuned_hgb_params.get("max_depth", 6)), learning_rate=float(tuned_hgb_params.get("learning_rate", 0.08)), max_iter=int(tuned_hgb_params.get("max_iter", 250)))
         try:
             m_hgb.fit(Xtr2, ytr, sample_weight=wtr)  # type: ignore[arg-type]
@@ -213,7 +217,10 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_de
         if HAS_LGB:
             try:
                 if fold.name == folds[0].name and HAS_OPTUNA:
-                    tuned_lgb_params = _tune_lgb_optuna(Xtr2, ytr, Xva2, yva, n_trials=optuna_trials)
+                    tuned_lgb_params = _tune_lgb_optuna(
+                        Xtr2, ytr, Xva2, yva, n_trials=optuna_trials,
+                        mlflow=mlflow, fold_name=fold.name,
+                    )
                 m_lgb = LogLGB(params={k: v for k, v in tuned_lgb_params.items()}).fit(Xtr2, ytr)
                 p_lgb = m_lgb.predict(Xva2)
                 cv_rows.append({"fold": fold.name, "model": "LogLGB(tuned)", **evaluate(yva, p_lgb)})
@@ -245,6 +252,7 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_de
                 oof["pred_q50"] = p_q50
             oof["fold"] = fold.name
             oof_frames.append(oof)
+        tracking.finish_fold_run(mlflow, fold, cv_rows)
 
     oof_r = np.concatenate(oof_ridge_all)
     oof_e = np.concatenate(oof_ens_all)
@@ -464,6 +472,7 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_de
         oof_path = config.PATHS.outputs_dir / "oof_predictions.csv"
         oof_path.parent.mkdir(parents=True, exist_ok=True)
         oof_all.to_csv(oof_path, index=False)
+        oof_all.to_parquet(config.PATHS.outputs_dir / "oof_predictions.parquet", index=False)
 
     # Final fit
     cleaner = Cleaner().fit(df)
@@ -562,21 +571,93 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_de
     (config.PATHS.outputs_dir / "validation_predictions.csv").parent.mkdir(parents=True, exist_ok=True)
     sub.to_csv(config.PATHS.outputs_dir / "validation_predictions.csv", index=False)
 
-    # Optional MLflow logging (set MLFLOW_ENABLED=1)
-    if os.getenv("MLFLOW_ENABLED", "0") == "1":
+    return {
+        "cv_rows": len(cv_rows),
+        "n_val": len(sub),
+        "oof_saved": save_oof,
+        "best_name": best_name,
+        "best_w": best_w,
+        "bias": bias,
+        "oof_best_mae": best_mae,
+        "has_optuna": HAS_OPTUNA,
+    }
+
+
+def run_cv_and_train_final(
+    save_oof: bool = True,
+    optuna_trials: int = 8,
+    use_decay_weights: bool = True,
+    decay_half_life_days: int = 60,
+) -> Dict:
+    mlflow = tracking.configure_tracking()
+    root = config.PATHS.root
+    with mlflow.start_run(run_name="recipe-final_blend") as parent_run:
+        mlflow.set_tags({"run.type": "recipe", "recipe": "final_blend"})
+        mlflow.log_params(
+            {
+                "optuna_trials": int(optuna_trials),
+                "use_decay_weights": bool(use_decay_weights),
+                "decay_half_life_days": int(decay_half_life_days),
+                "use_q50_blend": bool(config.USE_Q50_BLEND),
+            }
+        )
+        tracking.log_run_environment(mlflow)
         try:
-            import mlflow
-
-            mlflow.set_experiment("freightcast")
-            with mlflow.start_run(run_name="cv_train_final"):
-                mlflow.log_param("best_name", best_name)
-                mlflow.log_param("best_w", float(best_w))
-                mlflow.log_param("bias", float(bias))
-                mlflow.log_param("optuna_trials", int(optuna_trials))
-                mlflow.log_param("use_decay_weights", bool(use_decay_weights))
-                mlflow.log_param("decay_half_life_days", int(decay_half_life_days))
-                mlflow.log_metric("oof_best_mae", float(best_mae))
+            result = _run_cv_and_train_final(
+                save_oof=save_oof,
+                optuna_trials=optuna_trials,
+                use_decay_weights=use_decay_weights,
+                decay_half_life_days=decay_half_life_days,
+                mlflow=mlflow,
+            )
+            mlflow.log_params(
+                {
+                    "best_name": result["best_name"],
+                    "best_weight": float(result["best_w"]),
+                    "bias": float(result["bias"]),
+                }
+            )
+            mlflow.log_metric("oof_best_mae", float(result["oof_best_mae"]))
+            tracking.log_training_artifacts(mlflow, root)
+            version, run_id = tracking.register_final_model(mlflow, root)
+            mlflow.set_tags(
+                {
+                    "registered_model": tracking.MODEL_NAME,
+                    "registered_version": str(version),
+                    "registered_alias": tracking.MODEL_ALIAS,
+                    "registered_model_run_id": run_id,
+                }
+            )
+            _write_registry_summary(version, run_id)
+            _export_mlflow_runs(mlflow, root)
+            return result
         except Exception:
-            pass
+            while mlflow.active_run() is not None:
+                mlflow.end_run(status="FAILED")
+            raise
 
-    return {"cv_rows": len(cv_rows), "n_val": len(sub), "oof_saved": save_oof, "best_name": best_name, "best_w": best_w, "bias": bias, "has_optuna": HAS_OPTUNA}
+
+def _write_registry_summary(version: int, run_id: str) -> None:
+    registry_path = config.PATHS.root / "docs" / "mlflow_registry.txt"
+    registry_path.parent.mkdir(parents=True, exist_ok=True)
+    registry_path.write_text(
+        f'Model: "{tracking.MODEL_NAME}"\n'
+        f"Version: {version}\n"
+        f'Alias: "{tracking.MODEL_ALIAS}"\n'
+        f"Run ID: {run_id}\n",
+        encoding="utf-8",
+    )
+
+
+def _export_mlflow_runs(mlflow, root) -> None:
+    runs = mlflow.search_runs(
+        experiment_names=["freightcast"],
+        output_format="pandas",
+    )
+    export_path = root / "reports" / "mlflow_runs_export.csv"
+    export_path.parent.mkdir(parents=True, exist_ok=True)
+    runs.to_csv(export_path, index=False)
+
+
+if __name__ == "__main__":
+    print(run_cv_and_train_final())
