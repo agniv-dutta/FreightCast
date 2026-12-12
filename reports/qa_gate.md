@@ -25,9 +25,9 @@
 - [x] E3 regime stats + EMA smoothing artifacts present; EMA documented as proxy (not full Kalman).
 - [x] E4 recency weighting + weighted CV integration experiment artifacts present; decay weights integrated into `cv_train` (optional/defaulted).
 - [x] E5 fold-wise Ridge stacker run artifacts present; fold-wise stacker also attempted in OOF selection inside `cv_train` when beneficial.
-- [x] E6 objectives grid expanded (includes inline raw-target HGB CV attempt) + documented alternatives.
+- [x] E6 objectives grid expanded (includes inline raw-target HGB CV attempt, `e6_quantile_p50` run) + documented alternatives.
 - [x] E7 explainability pack expanded (global SHAP table, per-equipment, worked examples, SHAP global figure, PDP/ICE proxy figures).
-- [x] E8 service validation (`service/app.py`) + load test notes present (`docs/load_test_notes.md`) + drift snapshot (`reports/drift_snapshot.json`).
+- [x] E8 service validation (`service/app.py`) + load test notes template present (`docs/load_test_notes.md`) + drift snapshot (`reports/drift_snapshot.json`) + scheduled drift workflow (`.github/workflows/drift_schedule.yml`).
 - [x] E9 local MLflow-like log helper + run log JSON present (`src/freight_rate/mlflow_log.py`, `reports/mlflow_run_log.json`).
 - [x] E10 red-team audit updated (`reports/red_team_audit.md`).
 - [x] `scripts/run_all.py` completed end-to-end in this workspace (see `reports/run_all_evidence.md`).

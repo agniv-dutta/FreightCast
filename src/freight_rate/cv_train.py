@@ -7,6 +7,8 @@ import joblib
 import numpy as np
 import pandas as pd
 
+import os
+
 from . import config
 from .cleaning import Cleaner
 from .features import FeatureBuilder
@@ -259,6 +261,41 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_de
                 best_name = "lgb_ens"
                 oof_blend_best = pred
 
+    # Optional: fold-wise Ridge stacker on base OOF preds
+    try:
+        from sklearn.linear_model import Ridge as _RidgeStack
+        _oof_df_stack = pd.concat(oof_frames, ignore_index=True) if oof_frames else None
+        if _oof_df_stack is not None and {"pred_logridge", "pred_hgb_ensem3"}.issubset(_oof_df_stack.columns):
+            _stack_cols = [c for c in ["pred_logridge", "pred_loghgb", "pred_loglgb", "pred_hgb_ensem3"] if c in _oof_df_stack.columns]
+            if len(_stack_cols) >= 2:
+                _Xs = _oof_df_stack[_stack_cols].ffill(axis=0).bfill(axis=0).fillna(0.0).values
+                _ys = _oof_df_stack["y_true"].values.astype(float)
+                _pred_stack = np.zeros(len(_oof_df_stack), dtype=float)
+                if "fold" in _oof_df_stack.columns:
+                    for _fn in sorted([f for f in _oof_df_stack["fold"].unique() if str(f).startswith("F")]):
+                        _te = (_oof_df_stack["fold"].values == _fn)
+                        _trm = ~_te
+                        if _trm.sum() < 50 or _te.sum() == 0:
+                            continue
+                        _ms = _RidgeStack(alpha=1.0)
+                        _ms.fit(_Xs[_trm], _ys[_trm])
+                        _pred_stack[_te] = _ms.predict(_Xs[_te])
+                    if (_pred_stack <= 0).any():
+                        _pred_stack[_pred_stack <= 0] = oof_blend_best[_pred_stack <= 0]
+                else:
+                    _ms = _RidgeStack(alpha=1.0)
+                    _ms.fit(_Xs, _ys)
+                    _pred_stack = _ms.predict(_Xs)
+                _pred_stack = np.clip(_pred_stack, 0.01, None)
+                _mae_stack = float(np.mean(np.abs(_ys - _pred_stack)))
+                if _mae_stack + 1e-9 < best_mae:
+                    best_mae = _mae_stack
+                    best_name = "stack_ridge_foldwise"
+                    best_w = 0.0
+                    oof_blend_best = _pred_stack.copy()
+    except Exception:
+        pass
+
     bias = float(np.mean(oof_y - oof_blend_best))
     # Residual stage (optional): predict residual = y - oof_blend_best using simple features from OOF frames
     residual_model = None
@@ -423,5 +460,22 @@ def run_cv_and_train_final(save_oof: bool = True, optuna_trials: int = 8, use_de
     sub["predicted_rate"] = np.round(sub["predicted_rate"].astype(float), 2)
     (config.PATHS.outputs_dir / "validation_predictions.csv").parent.mkdir(parents=True, exist_ok=True)
     sub.to_csv(config.PATHS.outputs_dir / "validation_predictions.csv", index=False)
+
+    # Optional MLflow logging (set MLFLOW_ENABLED=1)
+    if os.getenv("MLFLOW_ENABLED", "0") == "1":
+        try:
+            import mlflow
+
+            mlflow.set_experiment("freightcast")
+            with mlflow.start_run(run_name="cv_train_final"):
+                mlflow.log_param("best_name", best_name)
+                mlflow.log_param("best_w", float(best_w))
+                mlflow.log_param("bias", float(bias))
+                mlflow.log_param("optuna_trials", int(optuna_trials))
+                mlflow.log_param("use_decay_weights", bool(use_decay_weights))
+                mlflow.log_param("decay_half_life_days", int(decay_half_life_days))
+                mlflow.log_metric("oof_best_mae", float(best_mae))
+        except Exception:
+            pass
 
     return {"cv_rows": len(cv_rows), "n_val": len(sub), "oof_saved": save_oof, "best_name": best_name, "best_w": best_w, "bias": bias, "has_optuna": HAS_OPTUNA}
