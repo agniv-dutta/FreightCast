@@ -1,0 +1,8 @@
+{
+  "meta_name": "ridge",
+  "meta_params": {
+    "alpha": 100.0
+  },
+  "oof_meta_mae": 121.41160835436065,
+  "level0_count": 3
+}

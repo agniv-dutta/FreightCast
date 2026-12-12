@@ -1,0 +1,5 @@
+{
+  "best_on_latest_fold": "base+EMA",
+  "note": "Keep Kalman variant only if it wins on most recent fold; otherwise code kept but default off (recorded).",
+  "rows": 16
+}

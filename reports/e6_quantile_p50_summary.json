@@ -1,0 +1,10 @@
+{
+  "experiment": "quantile_p50_hgb",
+  "loss": "quantile",
+  "quantile": 0.5,
+  "status": "run",
+  "mean_mae": 117.78696109195948,
+  "mean_rmse": 621.8266499892177,
+  "mean_mape": 5.164534800143525,
+  "folds_csv": "e6_quantile_p50_folds.csv"
+}

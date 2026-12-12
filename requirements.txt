@@ -12,3 +12,4 @@ pyarrow
 pytest
 ruff
 python-docx
+statsmodels>=0.14.0
